@@ -1,0 +1,53 @@
+# Paquete RPM hecho a partir del programa ya compilado (ver packaging/build.sh).
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+%global _build_id_links none
+AutoReqProv: no
+
+Name:           @ID@
+Version:        @VERSION@
+Release:        1
+Summary:        @DESC_EN@
+License:        MIT AND Apache-2.0 AND MPL-2.0 AND BSD-3-Clause AND OFL-1.1 AND Ubuntu-font-1.0
+Vendor:         @PUBLISHER@
+Group:          Applications/Multimedia
+ExclusiveArch:  x86_64
+
+# Por nombre de biblioteca y no de paquete: así vale igual en Fedora, Nobara y openSUSE.
+Requires:       libasound.so.2()(64bit)
+Requires:       libpipewire-0.3.so.0()(64bit)
+Requires:       libX11.so.6()(64bit)
+Requires:       libX11-xcb.so.1()(64bit)
+Requires:       libfontconfig.so.1()(64bit)
+Requires:       libXcursor.so.1()(64bit)
+Requires:       libXi.so.6()(64bit)
+Requires:       libxkbcommon.so.0()(64bit)
+Requires:       libxkbcommon-x11.so.0()(64bit)
+Requires:       libEGL.so.1()(64bit)
+Requires:       libGL.so.1()(64bit)
+Recommends:     xdg-desktop-portal
+
+%description
+@NAME@ plays the music you keep on your own disk: point it at your music
+folders and search, sort, rate and shuffle everything, with playlists saved
+as plain .m3u8 files. It starts instantly, opens single audio files without
+loading the library, and answers to the keyboard's media keys.
+
+Formats: MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC, ALAC and AIFF.
+
+%install
+mkdir -p %{buildroot}
+cp -a @TREE@/usr %{buildroot}/
+mkdir -p %{buildroot}%{_datadir}/licenses/%{name} %{buildroot}%{_datadir}/doc/%{name}
+cp @DOCS@/LICENSE.txt @DOCS@/THIRD-PARTY-LICENSES.txt %{buildroot}%{_datadir}/licenses/%{name}/
+cp @DOCS@/README.txt @DOCS@/LEEME.txt %{buildroot}%{_datadir}/doc/%{name}/
+
+%files
+%defattr(-,root,root,-)
+%attr(755,root,root) %{_bindir}/%{name}
+%{_datadir}/applications/%{name}.desktop
+%{_datadir}/icons/hicolor/*/apps/%{name}.png
+%license %{_datadir}/licenses/%{name}/LICENSE.txt
+%license %{_datadir}/licenses/%{name}/THIRD-PARTY-LICENSES.txt
+%doc %{_datadir}/doc/%{name}/README.txt
+%doc %{_datadir}/doc/%{name}/LEEME.txt

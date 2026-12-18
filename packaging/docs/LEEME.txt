@@ -1,0 +1,117 @@
+KACHIRI - reproductor de música ligero
+======================================
+(In English: README.txt)   La app está en español y en inglés: se cambia abajo a la izquierda.
+
+Instalar
+- Windows: ejecuta el instalador (Kachiri-...-windows-setup.exe). Te pregunta si lo quieres solo
+  para ti (no pide permisos) o para todos los usuarios del equipo (Windows pide permiso de
+  administrador). Añade Kachiri al menú Inicio y a "Abrir con" de tus archivos de audio, y se
+  desinstala desde Configuración > Aplicaciones como cualquier programa.
+  No cambia tu reproductor predeterminado por su cuenta: en la última pantalla puedes marcar
+  "Usarlo como reproductor predeterminado" y se abre la Configuración de Windows para que lo
+  elijas. También puedes hacerlo luego en Configuración > Aplicaciones > Aplicaciones
+  predeterminadas > Kachiri.
+  Si Windows dice "Windows protegió su PC" es porque el instalador no está firmado: pulsa
+  "Más información" > "Ejecutar de todas formas".
+- Linux: instala el paquete de tu distribución (.deb para Debian, Ubuntu y Mint; .rpm para
+  Fedora, Nobara y openSUSE). Kachiri aparece en el menú de aplicaciones y en "Abrir con".
+- Versión portable (el .zip de Windows o el .tar.gz de Linux): descomprime y abre Kachiri. No
+  instala nada ni aparece en "Abrir con"; todo se guarda en la carpeta "data" que va al lado.
+
+Primeros pasos
+- La primera vez te pide la carpeta donde guardas tu música ("Elegir carpeta de música").
+  Kachiri la lee con sus subcarpetas. Nunca mueve, renombra ni cambia tus archivos.
+- Las playlists se guardan solas como archivos .m3u8 (los abre cualquier otro reproductor).
+
+Dónde guarda Kachiri sus datos
+- Windows: %APPDATA%\Kachiri (ajustes, playlists, estrellas).
+- Linux: ~/.config/kachiri (ajustes), ~/.local/share/kachiri (playlists y estrellas),
+  ~/.cache/kachiri y ~/.local/state/kachiri (lo que se puede volver a generar).
+- Portable: la carpeta "data" junto al programa.
+- "Abrir carpeta de playlists" (abajo a la izquierda) te lleva a ella.
+
+Toda la música
+- En "Toda la música" (arriba a la izquierda) pulsa "Carpetas" y elige dónde tienes tu música.
+  Kachiri lista todas las canciones de esas carpetas y sus subcarpetas, sin playlists.
+- Busca por título, artista, álbum o nombre de archivo (Ctrl+F). Sin tildes también vale.
+- Pulsa Intro para fijar una búsqueda como etiqueta y escribe otra: se SUMAN
+  (p. ej. "avenged" + "sum 41" = canciones de los dos). Quita una con su ×,
+  con Retroceso en el cuadro vacío, o todas con "Quitar filtros".
+- Clic derecho en una canción > "Filtrar por artista" o "Filtrar por álbum".
+- Pulsa los títulos de las columnas para ordenar. "Aleatorio" pone canciones al azar
+  (si hay una búsqueda escrita, solo entre esas).
+- Al abrir Kachiri se buscan solas las canciones nuevas; también con "Buscar canciones nuevas".
+- Si cambias las etiquetas de una canción con otro programa, Kachiri las vuelve a leer al abrirlo.
+- Arrastra canciones de aquí a una playlist de la izquierda para copiarlas.
+- Si arrastras a la ventana una carpeta o una canción suelta estando aquí, pasa a formar parte
+  de Toda la música (en "Carpetas" se ve de dónde sale todo, y se puede quitar).
+
+Estrellas
+- Pasa el ratón por la columna de estrellas de una canción y haz clic para darle de 1 a 5.
+  Clic en la misma estrella para quitarlas. También con las teclas 0-5 (sirve con varias
+  canciones seleccionadas), con clic derecho > Estrellas, o abajo a la izquierda para la
+  canción que está sonando.
+- Botón "Estrellas" (arriba en Toda la música): ver solo las de 3 o más, solo las de 3, las
+  que no tienen estrellas... Se combina con las búsquedas y vale para Aleatorio y la Mezcla.
+- Pulsa la estrella de la cabecera para ordenar por estrellas.
+- Si cambias el nombre o la carpeta de una canción, la puntuación la sigue.
+
+Mezcla (los puntitos LED de la izquierda)
+- Enciende el LED de las listas que quieras oír juntas (y el de Toda la música,
+  que entra con sus filtros). Mientras haya alguno encendido, la siguiente
+  canción sale de esa mezcla, sin repetir archivos. Abajo a la izquierda tienes
+  el resumen, el botón "Aleatorio" y "Apagar".
+
+Abrir un audio suelto ("Abrir con")
+- Con Kachiri instalado: clic derecho en un audio > Abrir con > Kachiri. Si ahí eliges
+  "Siempre", bastará con doble clic.
+- También puedes arrastrar el archivo al icono de Kachiri.
+- Empieza a sonar al momento, sin esperar a que cargue tu biblioteca, que sigue a un clic.
+- Aparece arriba a la izquierda, en "Abierto ahora", con el nombre del archivo. Es temporal:
+  se quita al cerrar Kachiri y no toca tu biblioteca. Para conservarlo, "Guardar como playlist"
+  (botón de arriba, o clic derecho sobre su nombre) y ponle el nombre que quieras.
+- Si Kachiri ya está abierto, suena en esa misma ventana: nunca hay dos a la vez.
+- Al cerrar, Kachiri recuerda la canción de tu biblioteca por la que ibas, no el audio suelto.
+
+Teclas multimedia
+- Las teclas de reproducir/pausa, siguiente y anterior del teclado y los botones de los
+  auriculares manejan Kachiri, también minimizada. El sistema muestra qué está sonando.
+
+Playlists
+- Arrastra archivos o carpetas a la ventana, o usa los botones "Carpeta" y "Archivos".
+- Arrastra canciones encima de otra playlist de la izquierda para copiarlas allí.
+- Arrastra canciones dentro de la lista para cambiar el orden.
+- Clic derecho en una canción o playlist para más opciones.
+
+Formatos: MP3, FLAC, WAV, OGG (Vorbis y Opus), OPUS (notas de voz de WhatsApp y Telegram),
+M4A/AAC, ALAC y AIFF.
+
+Salida de audio
+- Kachiri suena por la salida que tengas elegida en el sistema. Si la cambias (por ejemplo
+  a unos auriculares Bluetooth), se pasa sola y sigue por donde iba; si los auriculares tardan en estar listos, continúa en cuanto respondan.
+- A los 30 s en pausa Kachiri suelta la salida de audio (así no gasta nada mientras no
+  suena) y la vuelve a abrir al darle a reproducir.
+- Si algo falla con el sonido, en audio.log (en la carpeta de datos) queda apuntado qué pasó.
+
+Atajos
+  Espacio          reproducir / pausa
+  Flecha izq/der   retroceder / avanzar 5 s
+  Ctrl + izq/der   canción anterior / siguiente (la lista se coloca en esa canción;
+                   cuando cambia sola al acabar la anterior, la lista no se mueve)
+  Intro            reproducir la canción seleccionada
+  Supr             quitar las canciones seleccionadas de la playlist
+  Ctrl + A         seleccionar todas
+  F2               renombrar la playlist
+  Ctrl + F         buscar en Toda la música
+  0 a 5            estrellas para las canciones seleccionadas
+  Rueda del ratón  sobre la barra de volumen para ajustarlo
+
+OBS
+- Windows: Fuentes > + > "Captura de audio de aplicación" > Ventana: "[kachiri.exe]: Kachiri".
+- Kachiri tiene que estar abierto (puede estar minimizado).
+- Si en OBS también tienes "Audio del escritorio", la música entrará dos veces:
+  silencia ese o usa capturas por aplicación para todo.
+
+Licencia
+- Kachiri es software libre con licencia MIT (LICENSE.txt). Las bibliotecas que incluye y sus
+  licencias están en THIRD-PARTY-LICENSES.txt.

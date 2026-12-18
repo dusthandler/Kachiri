@@ -1,0 +1,25 @@
+.TH @ID@ 1 "" "@NAME@ @VERSION@" "User Commands"
+.SH NAME
+@ID@ \- @DESC_EN@
+.SH SYNOPSIS
+.B @ID@
+[\fIFILE\fR...]
+.br
+.B @ID@ \-\-version
+.SH DESCRIPTION
+@NAME@ plays the music you keep on your own disk. Started without arguments it opens your
+library. Started with audio files it plays them at once, without waiting for the library to
+load; if @NAME@ is already running, the files are handed to the open window.
+.SH FILES
+.TP
+.I ~/.config/@ID@/settings.cfg
+Settings.
+.TP
+.I ~/.local/share/@ID@/
+Playlists (.m3u8) and ratings.
+.TP
+.I ~/.cache/@ID@/
+Library cache; safe to delete.
+.PP
+If a directory named \fIdata\fR exists next to the program, everything is kept there instead
+(portable mode).

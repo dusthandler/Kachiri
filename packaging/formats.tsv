@@ -1,0 +1,17 @@
+# Formatos que abre Kachiri: extensión, nombre del tipo (Windows), si se apunta en "Abrir con"
+# de Windows, y tipos MIME (Linux). Tiene que coincidir con AUDIO_EXTS de src/library.rs:
+# packaging/build.sh lo comprueba.
+# ".mp4" se deja fuera de "Abrir con" en Windows: allí casi siempre es un vídeo.
+mp3	MP3 audio	yes	audio/mpeg;audio/mp3;audio/x-mp3
+flac	FLAC audio	yes	audio/flac;audio/x-flac
+wav	WAV audio	yes	audio/x-wav;audio/wav;audio/vnd.wave
+wave	WAV audio	yes	audio/x-wav
+ogg	Ogg audio	yes	audio/ogg;audio/x-vorbis+ogg;audio/vorbis
+oga	Ogg audio	yes	audio/ogg
+opus	Opus audio	yes	audio/x-opus+ogg;audio/opus
+m4a	M4A audio	yes	audio/mp4;audio/x-m4a
+aac	AAC audio	yes	audio/aac;audio/x-aac
+mp4	MP4 audio	no	audio/mp4
+alac	ALAC audio	yes	
+aif	AIFF audio	yes	audio/x-aiff;audio/aiff
+aiff	AIFF audio	yes	audio/x-aiff;audio/aiff

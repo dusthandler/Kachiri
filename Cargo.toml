@@ -1,0 +1,59 @@
+[package]
+name = "kachiri"
+version = "1.0.0"
+edition = "2024"
+description = "A light, fast music player for your own files"
+license = "MIT"
+authors = ["DustHandler"]
+repository = "https://github.com/dusthandler/Kachiri"
+homepage = "https://dusthandler.itch.io/kachiri"
+readme = "README.md"
+
+[dependencies]
+# Interfaz: renderizador OpenGL (glow) en vez de wgpu, mucho más ligero.
+eframe = { version = "0.38.0", default-features = false, features = [
+    "glow",
+    "default_fonts",
+    "system_fonts",
+    "x11",
+    "wayland",
+] }
+# Audio: decodificación nativa en el propio proceso (sin mpv/ffplay), para que OBS vea a Kachiri como la app que suena.
+rodio = { version = "0.23.0", default-features = false, features = [
+    "playback",
+    "mp3",
+    "flac",
+    "vorbis",
+    "wav",
+    "mp4",
+    "symphonia-alac",
+    "symphonia-aiff",
+] }
+symphonia = { version = "0.5.5", default-features = false }
+cpal = "0.18.2"
+# Diálogos nativos de abrir archivo/carpeta (en Linux vía portal, sin GTK).
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal", "wayland"] }
+interprocess = "2.4.11"
+opusic-sys = "0.7.9"
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+raw-window-handle = "0.6"
+sys-locale = "0.3.2"
+
+# Avisos de Windows al cambiar la salida de audio. Es la misma versión que ya trae cpal: no añade peso.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com"] }
+windows-core = "0.62"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18.2", features = ["pipewire"] }
+winit = { version = "0.30.13", default-features = false, features = ["x11"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[build-dependencies]
+winresource = "0.1.34"

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+GenericName=Music Player
+GenericName[es]=Reproductor de música
+Comment=@DESC_EN@
+Comment[es]=@DESC_ES@
+Exec=@ID@ %F
+Icon=@ID@
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=@MIMES@
+Keywords=music;audio;player;playlist;mp3;flac;
+Keywords[es]=música;audio;reproductor;playlist;mp3;flac;
+StartupWMClass=@ID@
+StartupNotify=true
