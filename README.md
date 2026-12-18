@@ -38,7 +38,7 @@ Get the files from the [latest release](https://github.com/dusthandler/Kachiri/r
 | Windows, portable | `Kachiri-x.y.z-windows-portable.zip` | Unpack and run. Keeps everything in the `data` folder next to the program. |
 | Debian, Ubuntu, Mint | `kachiri_x.y.z-1_amd64.deb` | |
 | Fedora, Nobara, openSUSE | `kachiri-x.y.z-1.x86_64.rpm` | |
-| Linux, portable | `Kachiri-x.y.z-linux-x86_64.tar.gz` | Unpack and run `./kachiri`. Needs glibc 2.31 or later, PipeWire and ALSA libraries. |
+| Linux, portable | `Kachiri-x.y.z-linux-x86_64.tar.xz` | Unpack and run `./kachiri`. Needs glibc 2.31 or later, PipeWire and ALSA libraries. |
 
 The installers never change your default player on their own.
 

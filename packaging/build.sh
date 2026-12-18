@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Compila Kachiri y prepara todo lo que se publica, en dist/:
 #   Windows: instalador (.exe) y versión portable (.zip)
-#   Linux:   paquetes .deb y .rpm y versión portable (.tar.gz)
+#   Linux:   paquetes .deb y .rpm y versión portable (.tar.xz)
 #
 # Uso:  packaging/build.sh            compila y empaqueta
 #       packaging/build.sh --no-build empaqueta lo ya compilado
 #
 # Hace falta: Rust con el destino x86_64-pc-windows-gnu (mingw-w64), cargo-zigbuild (para que el
 # programa de Linux valga en distribuciones con glibc 2.31 o posterior), makensis (NSIS 3),
-# dpkg-deb, rpmbuild y Python 3 con Pillow.
+# dpkg-deb, rpmbuild, 7z (p7zip), xz y Python 3 con Pillow.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -93,9 +93,8 @@ mkdir -p "$W/data"
 cp "$WIN_EXE" "$W/$ID.exe"
 cp "$STAGE"/docs/* "$W/"
 printf '%s\n' "$PORTABLE_NOTE" > "$W/data/portable.txt"
-(cd "$STAGE/win" && python3 -c "
-import shutil, sys
-shutil.make_archive(sys.argv[1], 'zip', '.', sys.argv[2])" "$DIST/$NAME-$VERSION-windows-portable" "$NAME")
+# Un .zip normal (Deflate), comprimido a fondo: lo abre el propio Explorador de Windows.
+(cd "$STAGE/win" && 7z a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 -bso0 -bsp0 "$DIST/$NAME-$VERSION-windows-portable.zip" "$NAME")
 
 # ---------------------------------------------------------------- Linux
 # Árbol común de los paquetes: programa, entrada de escritorio e iconos.
@@ -178,16 +177,17 @@ mkdir -p "$R"/{BUILD,RPMS,SPECS,SOURCES,BUILDROOT}
 sed -e "s|@NAME@|$NAME|g; s|@ID@|$ID|g; s|@VERSION@|$VERSION|g; s|@DESC_EN@|$DESC_EN|; s|@PUBLISHER@|$PUBLISHER|g" \
     -e "s|@TREE@|$T|g; s|@DOCS@|$STAGE/docs|g" packaging/linux/app.spec.in > "$R/SPECS/$ID.spec"
 rpmbuild --quiet -bb --target x86_64 --define "_topdir $R" --define "_rpmdir $DIST" \
+    --define "_binary_payload w9.xzdio" \
     --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" "$R/SPECS/$ID.spec"
 
-# Portable (.tar.gz): descomprimir y abrir.
+# Portable (.tar.xz): descomprimir y abrir.
 L=$STAGE/lin/$NAME
 mkdir -p "$L/data"
 install -m 755 "$LIN_BIN" "$L/$ID"
 cp "$STAGE"/docs/* "$L/"
 cp assets/kachiri.png "$L/$ID.png"
 printf '%s\n' "$PORTABLE_NOTE" > "$L/data/portable.txt"
-tar -C "$STAGE/lin" --owner=0 --group=0 -czf "$DIST/$NAME-$VERSION-linux-x86_64.tar.gz" "$NAME"
+XZ_OPT=-9e tar -C "$STAGE/lin" --owner=0 --group=0 -cJf "$DIST/$NAME-$VERSION-linux-x86_64.tar.xz" "$NAME"
 
 rm -rf "$STAGE"
 (cd "$DIST" && sha256sum * > SHA256SUMS.txt && ls -l)

@@ -15,7 +15,7 @@ Instalar
   "Más información" > "Ejecutar de todas formas".
 - Linux: instala el paquete de tu distribución (.deb para Debian, Ubuntu y Mint; .rpm para
   Fedora, Nobara y openSUSE). Kachiri aparece en el menú de aplicaciones y en "Abrir con".
-- Versión portable (el .zip de Windows o el .tar.gz de Linux): descomprime y abre Kachiri. No
+- Versión portable (el .zip de Windows o el .tar.xz de Linux): descomprime y abre Kachiri. No
   instala nada ni aparece en "Abrir con"; todo se guarda en la carpeta "data" que va al lado.
 
 Primeros pasos
