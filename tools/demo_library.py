@@ -3,8 +3,8 @@
 
     python tools/demo_library.py CARPETA
 
-Deja en CARPETA `Music/` (canciones en silencio, con sus etiquetas y su carátula), `ratings.tsv`
-y `playlists/`, tal como los guarda Kachiri para Android. Necesita ffmpeg y Pillow.
+Deja en CARPETA `Music/` (canciones en silencio, con sus etiquetas y su carátula) y las estrellas y
+playlists tal como las guarda Kachiri: en `android/` y en `pc/data/`. Necesita ffmpeg y Pillow.
 """
 import math, os, random, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -117,11 +117,27 @@ for artist, album, kind, songs in ALBUMS:
 with ThreadPoolExecutor(3) as ex:
     for p in ex.map(lambda j: subprocess.run(j).returncode, jobs):
         assert p == 0
-os.makedirs(f"{OUT}/playlists", exist_ok=True)
-with open(f"{OUT}/stars.txt", "w", encoding="utf-8", newline="\n") as f:
-    for t, n in STARS.items():
-        f.write(f"{n}\t{where[t][0]}\n")
-for name, titles in PLAYLISTS.items():
-    with open(f"{OUT}/playlists/{name}.txt", "w", encoding="utf-8", newline="\n") as f:
-        f.writelines(where[t][0] + "\n" for t in titles)
+
+
+def data(folder, prefix, sep):
+    """Estrellas y playlists como las guarda Kachiri; `prefix` es dónde queda la música."""
+    path = lambda t: prefix + where[t][0].replace("/", sep)
+    os.makedirs(f"{folder}/playlists", exist_ok=True)
+    with open(f"{folder}/ratings.tsv", "w", encoding="utf-8", newline="\n") as f:
+        f.write("# Kachiri ratings 2: stars, changed (unix ms), duration (s), artist, title, file\n")
+        for t, n in STARS.items():
+            f.write(f"{n}\t0\t{where[t][1]}.0\t{where[t][2]}\t{t}\t{path(t)}\n")
+    for name, titles in PLAYLISTS.items():
+        with open(f"{folder}/playlists/{name}.m3u8", "w", encoding="utf-8", newline="\n") as f:
+            f.write("#EXTM3U\n#KACHIRI:1\n")
+            for t in titles:
+                rel, secs, artist = where[t]
+                f.write(f"#EXTALB:{rel.split('/')[1]}\n#KACHIRI-TITLE:{t}\n#KACHIRI-ARTIST:{artist}\n#EXTINF:{secs},{artist} - {t}\n{path(t)}\n")
+
+
+data(f"{OUT}/android", "Music/Kachiri/", "/")  # va en Android/media/com.dusthandler.kachiri/
+music = os.path.abspath(f"{OUT}/Music")
+data(f"{OUT}/pc/data", music + os.sep, os.sep)  # va junto a kachiri.exe
+with open(f"{OUT}/pc/data/settings.cfg", "w", encoding="utf-8", newline="\n") as f:
+    f.write(f"volume=0.8\nwidth=1280\nheight=720\nlang=en\nlib_sort=artist\nlibrary={music}\n")
 print(len(jobs), "canciones")

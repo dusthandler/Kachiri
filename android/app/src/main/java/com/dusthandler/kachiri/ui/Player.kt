@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dusthandler.kachiri.Art
 import com.dusthandler.kachiri.Playback
 import com.dusthandler.kachiri.R
 import com.dusthandler.kachiri.Repeat
@@ -71,7 +72,7 @@ fun PlayerScreen(onClose: () -> Unit) {
         if (wide && t != null) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(Modifier.weight(0.44f).fillMaxHeight().padding(if (short) 20.dp else 40.dp), contentAlignment = Alignment.Center) {
-                    ArtImage(t, minOf(maxWidth, maxHeight), 14.dp, 1024)
+                    ArtImage(t, minOf(maxWidth, maxHeight), 14.dp, Art.LARGE)
                 }
                 Column(Modifier.weight(0.56f).fillMaxHeight()) {
                     Header(onClose)
@@ -89,7 +90,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 short -> Column(Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState())) { Controls(t, true) }
                 else -> {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        ArtImage(t, minOf(maxWidth, maxHeight), 14.dp, 1024)
+                        ArtImage(t, minOf(maxWidth, maxHeight), 14.dp, Art.LARGE)
                     }
                     Column(Modifier.widthIn(max = 560.dp)) { Controls(t, false) }
                 }

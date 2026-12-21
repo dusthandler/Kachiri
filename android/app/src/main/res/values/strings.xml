@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Generado por tools/strings.py: no editar a mano. -->
 <resources>
-    <string name="app_name">Kachiri</string>
+    <string name="app_name" translatable="false">Kachiri</string>
     <string name="all_music">All music</string>
     <string name="loose">Opened files</string>
     <string name="lists">Lists</string>

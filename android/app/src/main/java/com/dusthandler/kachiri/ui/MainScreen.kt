@@ -13,16 +13,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -44,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarHost
@@ -72,11 +78,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dusthandler.kachiri.Art
 import com.dusthandler.kachiri.Entry
 import com.dusthandler.kachiri.FilterTag
 import com.dusthandler.kachiri.LibSort
@@ -88,7 +94,6 @@ import com.dusthandler.kachiri.StarFilter
 import com.dusthandler.kachiri.Store
 import com.dusthandler.kachiri.TagField
 import com.dusthandler.kachiri.Track
-import com.dusthandler.kachiri.Art
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,36 +136,57 @@ fun MainScreen(onAskPermission: () -> Unit) {
         Store.message = null
         snack.showSnackbar(m)
     }
-    BackHandler(playerOpen) { playerOpen = false }
-    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
 
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = K.side, drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)) {
-                SourcesPanel(
-                    onPick = { Store.setViewTo(it); scope.launch { drawer.close() } },
-                    onDialog = { dlg = it },
-                )
-            }
-        },
-    ) {
-        Box(Modifier.fillMaxSize().background(K.bg)) {
-            // Con el reproductor encima, TalkBack no debe leer la lista que queda tapada.
-            Column(Modifier.fillMaxSize().then(if (playerOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(K.bg)) {
+        // En una pantalla grande las listas están siempre a la vista, a la izquierda, como en el PC.
+        val wide = maxWidth >= 840.dp && maxHeight >= 480.dp
+        // Con el reproductor encima, TalkBack no debe leer la lista que queda tapada.
+        val covered = if (playerOpen) Modifier.clearAndSetSemantics {} else Modifier
+        val songs: @Composable (Modifier) -> Unit = { mod ->
+            Column(mod) {
                 Column(Modifier.background(K.bar).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets)) {
-                    TopBar(onMenu = { scope.launch { drawer.open() } }, onDialog = { dlg = it })
+                    TopBar(onMenu = if (wide) null else ({ scope.launch { drawer.open() } }), onDialog = { dlg = it })
                     if (Store.view == Source.LIBRARY) SearchArea()
                 }
                 Box(Modifier.weight(1f).windowInsetsPadding(sideInsets)) {
                     TrackList(onMenu = { sheet = it }, onDialog = { dlg = it })
                     SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
                 }
+            }
+        }
+        if (wide) {
+            Column(Modifier.fillMaxSize().then(covered)) {
+                Row(Modifier.weight(1f)) {
+                    Box(Modifier.background(K.side).windowInsetsPadding(sideInsets.only(WindowInsetsSides.Start)).width(300.dp).fillMaxHeight()) {
+                        SourcesPanel(onPick = { Store.setViewTo(it) }, onDialog = { dlg = it })
+                    }
+                    songs(Modifier.weight(1f).consumeWindowInsets(sideInsets.only(WindowInsetsSides.Start)))
+                }
                 MiniPlayer(onOpen = { playerOpen = true })
             }
-            AnimatedVisibility(playerOpen, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-                PlayerScreen(onClose = { playerOpen = false })
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawer,
+                modifier = covered,
+                drawerContent = {
+                    ModalDrawerSheet(drawerContainerColor = K.side, drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)) {
+                        SourcesPanel(
+                            onPick = { Store.setViewTo(it); scope.launch { drawer.close() } },
+                            onDialog = { dlg = it },
+                        )
+                    }
+                },
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    songs(Modifier.weight(1f))
+                    MiniPlayer(onOpen = { playerOpen = true })
+                }
             }
+        }
+        BackHandler(!wide && drawer.isOpen) { scope.launch { drawer.close() } }
+        BackHandler(playerOpen) { playerOpen = false }
+        AnimatedVisibility(playerOpen, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            PlayerScreen(onClose = { playerOpen = false })
         }
     }
     sheet?.let { r -> TrackSheet(r, onDismiss = { sheet = null }, onDialog = { dlg = it }) }
@@ -170,7 +196,7 @@ fun MainScreen(onAskPermission: () -> Unit) {
 // --------------------------------------------------------------------------- barra superior
 
 @Composable
-private fun TopBar(onMenu: () -> Unit, onDialog: (Dlg) -> Unit) {
+private fun TopBar(onMenu: (() -> Unit)?, onDialog: (Dlg) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val view = Store.view
     val title = when (view) {
@@ -179,7 +205,8 @@ private fun TopBar(onMenu: () -> Unit, onDialog: (Dlg) -> Unit) {
         else -> view
     }
     Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMenu) { Icon(KIcons.Menu, stringResource(R.string.lists), tint = K.text) }
+        if (onMenu != null) IconButton(onClick = onMenu) { Icon(KIcons.Menu, stringResource(R.string.lists), tint = K.text) }
+        else Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             KText(title, size = 18)
             val mix = Store.mix
@@ -244,9 +271,9 @@ private fun SearchArea() {
                         value = Store.liveFilter,
                         onValueChange = { Store.liveFilter = it; Playback.queueChanged() },
                         singleLine = true,
-                        textStyle = TextStyle(color = K.text, fontSize = 15.sp),
+                        textStyle = LocalTextStyle.current.copy(color = K.text, fontSize = 14.sp),
                         cursorBrush = SolidColor(K.accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = {
                             // Enter fija la búsqueda como etiqueta y deja el buscador libre para sumar otra.
                             if (Store.liveFilter.isNotBlank()) {
@@ -421,8 +448,8 @@ private fun EmptyList(view: String, onDialog: (Dlg) -> Unit) {
 // --------------------------------------------------------------------------- mini reproductor
 
 @Composable
-fun ArtImage(t: Track?, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp, px: Int = 256) {
-    val bmp by produceState<Bitmap?>(t?.let { Art.cached(it) }, t?.id) {
+fun ArtImage(t: Track?, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp, px: Int) {
+    val bmp by produceState<Bitmap?>(t?.let { Art.cached(it, px) }, t?.id) {
         value = t?.let { withContext(Dispatchers.IO) { Art.load(it, px) } }
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(K.selected), contentAlignment = Alignment.Center) {
@@ -443,7 +470,7 @@ private fun MiniPlayer(onOpen: () -> Unit) {
             Box(Modifier.fillMaxWidth(f).height(2.dp).background(K.accent))
         }
         Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ArtImage(t, 44.dp, 6.dp, 128)
+            ArtImage(t, 44.dp, 6.dp, Art.SMALL)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 KText(t.title, size = 15)

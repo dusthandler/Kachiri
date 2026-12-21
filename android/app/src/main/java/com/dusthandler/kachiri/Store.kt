@@ -147,7 +147,8 @@ object Store {
         mix = prefs.getStringSet("mix", emptySet())!!.toSet()
         shuffle = prefs.getBoolean("shuffle", false)
         repeat = runCatching { Repeat.valueOf(prefs.getString("repeat", "ALL")!!) }.getOrDefault(Repeat.ALL)
-        view = prefs.getString("view", Source.LIBRARY)!!
+        // Los audios sueltos no se guardan: al volver a abrir la app esa lista ya no está.
+        view = prefs.getString("view", null)?.takeIf { it != Source.LOOSE } ?: Source.LIBRARY
         excluded = prefs.getStringSet("excluded", DEFAULT_EXCLUDED)!!.toSet()
     }
 

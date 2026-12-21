@@ -96,14 +96,17 @@ def write(folder, idx):
     for name, en, es in S:
         if idx == 1 and name == "app_name":
             continue
-        lines.append(f'    <string name="{name}">{esc((en, es)[idx])}</string>')
+        fixed = ' translatable="false"' if name == "app_name" else ""
+        lines.append(f'    <string name="{name}"{fixed}>{esc((en, es)[idx])}</string>')
     for name, en, es in P:
         lines.append(f'    <plurals name="{name}">')
         for q, t in (en, es)[idx].items():
+            if q == "many" and folder in ("values-gl", "values-eu"):
+                continue  # el gallego y el euskera no distinguen esa cantidad
             lines.append(f'        <item quantity="{q}">{esc(t)}</item>')
         lines.append("    </plurals>")
     lines.append("</resources>")
-    open(os.path.join(RES, folder, "strings.xml"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    open(os.path.join(RES, folder, "strings.xml"), "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
 
 write("values", 0)
 # Catalán, gallego y euskera usan los textos en español, igual que Kachiri de PC.

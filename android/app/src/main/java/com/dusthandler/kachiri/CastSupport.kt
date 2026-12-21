@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.dusthandler.kachiri
 
 import android.content.Context
@@ -39,11 +41,14 @@ import java.util.concurrent.Executors
 
 /** Carátulas: las que llevan las canciones dentro (o las que tiene MediaStore). */
 object Art {
-    private val cache = object : LruCache<Long, Bitmap>(24 * 1024 * 1024) {
-        override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
+    /** La miniatura y la grande se guardan aparte: la clave es la canción y el tamaño pedido. */
+    private val cache = object : LruCache<Pair<Long, Int>, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: Pair<Long, Int>, value: Bitmap) = value.byteCount
     }
     private val none = java.util.Collections.synchronizedSet(HashSet<Long>())
     const val SCHEME = "kachiri-art"
+    const val SMALL = 128
+    const val LARGE = 1024
 
     fun uriFor(t: Track): Uri = Uri.parse("$SCHEME://track/${t.id}")
 
@@ -52,12 +57,13 @@ object Art {
         return Store.byId[id] ?: Store.loose.values.firstOrNull { it.id == id }
     }
 
-    fun cached(t: Track): Bitmap? = cache.get(t.id)
+    /** La que ya esté cargada; si aún no hay una de ese tamaño, sirve la miniatura mientras tanto. */
+    fun cached(t: Track, size: Int): Bitmap? = cache.get(t.id to size) ?: cache.get(t.id to SMALL)
     fun knownMissing(t: Track) = t.id in none
 
     /** Carga la carátula (bloquea: llamar fuera del hilo principal). */
     fun load(t: Track, size: Int = 512): Bitmap? {
-        cache.get(t.id)?.let { return it }
+        cache.get(t.id to size)?.let { return it }
         if (t.id in none) return null
         val bmp = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && t.id >= 0) {
@@ -66,7 +72,7 @@ object Art {
         } catch (_: Exception) {
             embedded(t, size)
         }
-        if (bmp == null) none.add(t.id) else cache.put(t.id, bmp)
+        if (bmp == null) none.add(t.id) else cache.put(t.id to size, bmp)
         return bmp
     }
 
@@ -89,7 +95,7 @@ object Art {
     }
 
     fun jpeg(t: Track): ByteArray? {
-        val b = load(t) ?: return null
+        val b = load(t, LARGE) ?: return null
         val out = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.JPEG, 88, out)
         return out.toByteArray()
@@ -205,9 +211,9 @@ object CastServer {
         if (on) {
             if (wifiLock == null) {
                 val wm = Store.app.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                // El otro modo (LOW_LATENCY) no hace nada con la pantalla apagada, que es cuando hace falta.
                 @Suppress("DEPRECATION")
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                wifiLock = wm.createWifiLock(mode, "kachiri:cast").apply { setReferenceCounted(false); acquire() }
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "kachiri:cast").apply { setReferenceCounted(false); acquire() }
             }
             if (wakeLock == null) {
                 val pm = Store.app.getSystemService(Context.POWER_SERVICE) as PowerManager

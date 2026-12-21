@@ -37,6 +37,7 @@ mkdir -p "$STAGE/docs"
 # ---------------------------------------------------------------- lo común
 cp LICENSE "$STAGE/docs/LICENSE.txt"
 cp packaging/docs/README.txt packaging/docs/LEEME.txt "$STAGE/docs/"
+chmod 644 "$STAGE/docs/"*
 python3 packaging/third_party.py > "$STAGE/docs/THIRD-PARTY-LICENSES.txt"
 
 # Los tipos de archivo, de un solo sitio (formats.tsv), comprobados contra el programa.
@@ -179,7 +180,7 @@ R=$STAGE/rpm
 mkdir -p "$R"/{BUILD,RPMS,SPECS,SOURCES,BUILDROOT}
 sed -e "s|@NAME@|$NAME|g; s|@ID@|$ID|g; s|@VERSION@|$VERSION|g; s|@DESC_EN@|$DESC_EN|; s|@PUBLISHER@|$PUBLISHER|g" \
     -e "s|@TREE@|$T|g; s|@DOCS@|$STAGE/docs|g" packaging/linux/app.spec.in > "$R/SPECS/$ID.spec"
-rpmbuild --quiet -bb --target x86_64 --define "_topdir $R" --define "_rpmdir $DIST" \
+rpmbuild --quiet -bb --target x86_64 --define "_topdir $R" --define "_rpmdir $DIST" --define "_buildhost $ID" \
     --define "_binary_payload w9.xzdio" \
     --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" "$R/SPECS/$ID.spec"
 

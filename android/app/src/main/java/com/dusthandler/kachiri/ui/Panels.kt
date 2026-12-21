@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.dusthandler.kachiri.ui
 
 import android.content.Intent
@@ -53,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -201,6 +204,7 @@ private fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 @Composable
 fun Dialogs(d: Dlg, onDone: (Dlg?) -> Unit) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     when (d) {
         is Dlg.AddTo -> AlertDialog(
             onDismissRequest = { onDone(null) },
@@ -216,7 +220,7 @@ fun Dialogs(d: Dlg, onDone: (Dlg?) -> Unit) {
                         Row(
                             Modifier.fillMaxWidth().clickable {
                                 val n = Store.addToPlaylist(p, d.tracks)
-                                Store.message = if (n == 0) ctx.getString(R.string.already_in, p.name) else ctx.resources.getQuantityString(R.plurals.added_to, n, n, p.name)
+                                Store.message = if (n == 0) res.getString(R.string.already_in, p.name) else res.getQuantityString(R.plurals.added_to, n, n, p.name)
                                 Playback.queueChanged()
                                 onDone(null)
                             }.height(48.dp),
@@ -234,12 +238,12 @@ fun Dialogs(d: Dlg, onDone: (Dlg?) -> Unit) {
             val p = Store.createPlaylist(name)
             if (d.then.isNotEmpty()) {
                 val n = Store.addToPlaylist(p, d.then)
-                Store.message = ctx.resources.getQuantityString(R.plurals.added_to, n, n, p.name)
+                Store.message = res.getQuantityString(R.plurals.added_to, n, n, p.name)
             }
             onDone(null)
         }
         is Dlg.Rename -> NameDialog(stringResource(R.string.rename), d.p.name, stringResource(R.string.rename), onCancel = { onDone(null) }) { name ->
-            if (name != d.p.name && !Store.renamePlaylist(d.p, name)) Store.message = ctx.getString(R.string.name_taken, name)
+            if (name != d.p.name && !Store.renamePlaylist(d.p, name)) Store.message = res.getString(R.string.name_taken, name)
             onDone(null)
         }
         is Dlg.Delete -> AlertDialog(

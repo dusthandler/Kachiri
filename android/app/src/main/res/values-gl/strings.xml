@@ -75,17 +75,14 @@
     <string name="cant_play">No se pudo reproducir «%1$s»</string>
     <plurals name="songs">
         <item quantity="one">%d canción</item>
-        <item quantity="many">%d canciones</item>
         <item quantity="other">%d canciones</item>
     </plurals>
     <plurals name="stars">
         <item quantity="one">%d estrella</item>
-        <item quantity="many">%d estrellas</item>
         <item quantity="other">%d estrellas</item>
     </plurals>
     <plurals name="added_to">
         <item quantity="one">%1$d canción añadida a «%2$s»</item>
-        <item quantity="many">%1$d canciones añadidas a «%2$s»</item>
         <item quantity="other">%1$d canciones añadidas a «%2$s»</item>
     </plurals>
 </resources>
