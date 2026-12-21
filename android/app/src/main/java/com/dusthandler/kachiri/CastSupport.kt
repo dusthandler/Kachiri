@@ -211,7 +211,7 @@ object CastServer {
         if (on) {
             if (wifiLock == null) {
                 val wm = Store.app.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                // El otro modo (LOW_LATENCY) no hace nada con la pantalla apagada, que es cuando hace falta.
+                // Hasta Android 13, el otro modo (LOW_LATENCY) no hace nada con la pantalla apagada; desde Android 14 son el mismo.
                 @Suppress("DEPRECATION")
                 wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "kachiri:cast").apply { setReferenceCounted(false); acquire() }
             }

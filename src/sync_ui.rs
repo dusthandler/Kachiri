@@ -776,9 +776,15 @@ fn summary(ui: &mut egui::Ui, plan: &Plan, out: &Outcome, open: &mut HashSet<&'s
         pc.push(line(tf!("En la Papelera: {}", songs_n(out.trashed_pc))));
     }
     if !out.lost && !out.cancelled {
+        if !plan.pl_del_phone.is_empty() {
+            phone.push(line(tf!("Borradas: {}", lists_n(plan.pl_del_phone.len()))));
+        }
+        if !plan.pl_del_pc.is_empty() {
+            pc.push(line(tf!("En la Papelera: {}", lists_n(plan.pl_del_pc.len()))));
+        }
         for (rows, lists, stars) in [
-            (&mut phone, plan.pl_to_phone.len() + plan.pl_del_phone.len(), plan.stars_to_phone),
-            (&mut pc, plan.pl_to_pc.len() + plan.pl_del_pc.len(), plan.stars_to_pc),
+            (&mut phone, plan.pl_to_phone.len(), plan.stars_to_phone),
+            (&mut pc, plan.pl_to_pc.len(), plan.stars_to_pc),
         ] {
             if lists > 0 {
                 rows.push(line(tf!("Al día: {}", lists_n(lists))));
