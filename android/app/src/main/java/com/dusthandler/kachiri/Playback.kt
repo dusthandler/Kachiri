@@ -289,6 +289,16 @@ object Playback {
         }
     }
 
+    /**
+     * Si la emisión se corta desde el altavoz (alguien lo para, o le ponen otra cosa), no devuelve la
+     * cola: se deja preparada en el móvil la misma canción, en pausa y por donde iba.
+     */
+    private val backToPhone = Runnable {
+        val p = inner ?: return@Runnable
+        val cur = now ?: return@Runnable
+        if (castDevice == null && p.mediaItemCount == 0) play(cur.source, cur.key, p.currentPosition, playNow = false)
+    }
+
     /** Han cambiado los filtros, los LEDs, las playlists o el modo: recalcular la siguiente. */
     fun queueChanged() {
         main.removeCallbacks(refreshUpcoming)
@@ -347,6 +357,10 @@ object Playback {
             readVolume()
             castDevice = if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) CastServer.deviceName() ?: "" else null
             CastServer.keepAwake(isPlaying && castDevice != null)
+            if (castDevice == null) {
+                main.removeCallbacks(backToPhone)
+                main.postDelayed(backToPhone, 500)
+            }
         }
 
         override fun onPlayerError(e: PlaybackException) {
@@ -408,9 +422,15 @@ object Playback {
 
     /** Reproduce un audio abierto desde otra app (no se añade a la biblioteca). */
     fun playLoose(uri: Uri, title: String, mime: String) {
-        val key = uri.toString()
-        Store.loose[key] = Track(-1L - Store.loose.size, uri, key, title, "", "", 0, mime, 0, 0, 0)
-        play(Source.LOOSE, key)
+        val casting = castDevice != null
+        val key = Store.addLoose(uri, title, mime) {
+            val ref = NowRef(Source.LOOSE, uri.toString())
+            val p = inner
+            // Al altavoz se le da todo de una vez; en el móvil ya suena y solo se completan los datos.
+            if (casting) play(ref.source, ref.key)
+            else if (p != null && now == ref && castDevice == null) mediaItem(ref)?.let { p.replaceMediaItem(p.currentMediaItemIndex, it) }
+        }
+        if (!casting) play(Source.LOOSE, key)
     }
 }
 

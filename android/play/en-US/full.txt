@@ -1,0 +1,30 @@
+Kachiri plays the music you keep on your phone. It is light, starts at once and has no ads, no account and nothing to buy.
+
+SYNC WITH YOUR COMPUTER, BY CABLE
+Connect the phone to your PC with a USB cable and Kachiri for Windows and Linux (free and open source) copies your songs, playlists and star ratings. Choose which way: from the computer to the phone, from the phone to the computer, or the latest changes on each side. You always see what is going to happen before anything is copied. No cloud, no internet.
+
+FIND ANYTHING
+• Search by title, artist, album or file name. Pin a search and add another: they add up.
+• Filter by artist, album or stars, and sort however you like.
+
+STARS
+Rate songs from 1 to 5 and listen only to the best ones.
+
+MIX
+Turn on the LED of each list you want to hear together. The next song comes out of that mix, with no repeats.
+
+CAST TO YOUR SPEAKERS
+Send the music to speakers and TVs with Google Cast, with title and cover on screens. Playback goes on from where it was, and you control the volume from the phone.
+
+ALWAYS AT HAND
+• Controls in the notification and on the lock screen.
+• Works with headset buttons, watches and Bluetooth devices.
+• Opens audio files from other apps without adding them to your library.
+• Landscape and large screen layouts.
+
+YOUR FILES ARE YOURS
+Kachiri never moves, renames or changes your songs. Playlists are plain .m3u8 files that any other player can read.
+
+Formats: MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC and everything else your phone can play.
+
+In English and Spanish. Free software under the MIT license: github.com/dusthandler/Kachiri

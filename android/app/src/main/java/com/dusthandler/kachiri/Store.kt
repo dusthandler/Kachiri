@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
 import android.database.ContentObserver
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -517,6 +518,36 @@ object Store {
         val out = ArrayList<Pair<String, Track>>()
         for (s in sources) for (t in queue(s)) if (seen.add(t.key)) out += s to t
         return out
+    }
+
+    /**
+     * Un audio abierto desde otra app. Queda listo ya, con el nombre del archivo; el título, el artista
+     * y la duración se leen aparte (`onRead` avisa cuando están).
+     */
+    fun addLoose(uri: Uri, name: String, mime: String, onRead: () -> Unit): String {
+        val key = uri.toString()
+        val id = loose[key]?.id ?: (-1L - loose.size)
+        loose[key] = Track(id, uri, key, name, "", "", 0, mime, 0, 0, 0)
+        rev++
+        io.execute {
+            val r = MediaMetadataRetriever()
+            val read = runCatching {
+                fun tag(k: Int) = r.extractMetadata(k)?.trim().orEmpty()
+                r.setDataSource(app, uri)
+                loose.getValue(key).copy(
+                    title = tag(MediaMetadataRetriever.METADATA_KEY_TITLE).ifEmpty { name },
+                    artist = tag(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                    album = tag(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                    durMs = tag(MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull() ?: 0,
+                )
+            }.getOrNull()
+            runCatching { r.release() }
+            main.post {
+                if (read != null) { loose[key] = read; rev++ }
+                onRead()
+            }
+        }
+        return key
     }
 
     fun trackFor(source: String, key: String): Track? =

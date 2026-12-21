@@ -1,0 +1,30 @@
+Kachiri reproduce la música que guardas en el móvil. Es ligero, arranca al momento y no tiene anuncios, ni cuenta, ni nada que comprar.
+
+SINCRONIZA CON EL ORDENADOR, POR CABLE
+Conecta el móvil al PC con un cable USB, y Kachiri para Windows y Linux (gratis y de código abierto) copia tus canciones, playlists y estrellas. Tú eliges el sentido: del PC al móvil, del móvil al PC o lo más reciente de cada lado. Siempre ves lo que se va a hacer antes de copiar nada. Sin nube y sin internet.
+
+ENCUENTRA LO QUE SEA
+• Busca por título, artista, álbum o nombre de archivo. Fija una búsqueda y añade otra: se suman.
+• Filtra por artista, álbum o estrellas, y ordena como quieras.
+
+ESTRELLAS
+Puntúa las canciones de 1 a 5 y escucha solo las mejores.
+
+MEZCLA
+Enciende el LED de las listas que quieras oír juntas. La siguiente canción sale de esa mezcla, sin repetir.
+
+EMITE A TUS ALTAVOCES
+Manda la música a altavoces y teles con Google Cast, con título y carátula en las pantallas. Sigue por donde iba, y el volumen se controla desde el móvil.
+
+SIEMPRE A MANO
+• Controles en la notificación y en la pantalla de bloqueo.
+• Funciona con los botones de los auriculares, relojes y aparatos Bluetooth.
+• Abre audios desde otras apps sin añadirlos a tu biblioteca.
+• Se adapta al móvil en horizontal y a las pantallas grandes.
+
+TUS ARCHIVOS SON TUYOS
+Kachiri nunca mueve, renombra ni cambia tus canciones. Las playlists son archivos .m3u8 normales, que abre cualquier otro reproductor.
+
+Formatos: MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC y todo lo demás que sepa reproducir tu móvil.
+
+En español y en inglés. Software libre con licencia MIT: github.com/dusthandler/Kachiri
