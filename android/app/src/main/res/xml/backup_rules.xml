@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de seguridad de Android: solo la configuración. Las estrellas y playlists viven en
+     Android/media y se sincronizan con el PC. -->
+<full-backup-content>
+    <include domain="sharedpref" path="kachiri.xml" />
+</full-backup-content>

@@ -418,6 +418,11 @@ const TAG: &str = crate::app::M3U_TAG;
 const FORMAT: &str = "1";
 
 pub fn save_tracks(path: &Path, tracks: &[Track]) -> io::Result<()> {
+    write_atomic(path, format_tracks(tracks).as_bytes())
+}
+
+/// Texto de una playlist en el formato de Kachiri.
+pub fn format_tracks(tracks: &[Track]) -> String {
     let clean = |s: &str| s.replace(['\n', '\r'], " ");
     let mut s = format!("#EXTM3U\n{TAG}:{FORMAT}\n");
     for t in tracks {
@@ -447,7 +452,7 @@ pub fn save_tracks(path: &Path, tracks: &[Track]) -> io::Result<()> {
         s.push_str(&t.path.to_string_lossy());
         s.push('\n');
     }
-    write_atomic(path, s.as_bytes())
+    s
 }
 
 /// Minúsculas y sin tildes, para buscar ("cancion" encuentra "Canción").
@@ -520,6 +525,10 @@ impl StarFilter {
 /// Van por ruta de archivo, pero se apunta también artista, título y duración: si una canción
 /// cambia de nombre o de carpeta (o la biblioteca pasa a otro disco o a Linux), la puntuación
 /// se reconoce y pasa sola al archivo nuevo.
+///
+/// Cada puntuación lleva la fecha en que se puso. Quitar las estrellas no borra la línea: la deja
+/// con 0 y su fecha, para que al sincronizar con el móvil se sepa qué cambio es el más reciente.
+/// El mismo formato lo usa Kachiri para Android (ver android/…/Formats.kt).
 pub struct Ratings {
     map: std::collections::HashMap<PathBuf, Rated>,
     file: PathBuf,
@@ -527,37 +536,108 @@ pub struct Ratings {
     pub rev: u64,
 }
 
-#[derive(Clone)]
-struct Rated {
-    stars: u8,
-    artist: String,
-    title: String,
-    dur: Option<f64>,
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rated {
+    pub stars: u8,
+    /// Milisegundos desde 1970 (0 = no se sabe: puntuaciones de Kachiri 1.0).
+    pub changed: u64,
+    pub artist: String,
+    pub title: String,
+    pub dur: Option<f64>,
+}
+
+pub const RATINGS_HEADER: &str = "# Kachiri ratings 2: stars, changed (unix ms), duration (s), artist, title, file";
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Lee un ratings.tsv (formato 2, o el 1 de Kachiri 1.0, sin fechas). Devuelve (archivo, puntuación).
+pub fn parse_ratings(text: &str) -> Vec<(String, Rated)> {
+    let mut out = Vec::new();
+    let mut v2 = false;
+    for line in text.lines() {
+        if line.starts_with('#') {
+            if line.starts_with("# Kachiri ratings 2") {
+                v2 = true;
+            }
+            continue;
+        }
+        if v2 {
+            let f: Vec<&str> = line.splitn(6, '\t').collect();
+            if f.len() < 6 {
+                continue;
+            }
+            let Ok(stars) = f[0].parse::<u8>() else { continue };
+            if stars > 5 {
+                continue;
+            }
+            let r = Rated {
+                stars,
+                changed: f[1].parse().unwrap_or(0),
+                dur: f[2].parse().ok(),
+                artist: f[3].to_string(),
+                title: f[4].to_string(),
+            };
+            out.push((f[5].to_string(), r));
+        } else {
+            let f: Vec<&str> = line.splitn(5, '\t').collect();
+            if f.len() < 5 {
+                continue;
+            }
+            let Ok(stars) = f[0].parse::<u8>() else { continue };
+            if !(1..=5).contains(&stars) {
+                continue;
+            }
+            let r = Rated { stars, changed: 0, dur: f[1].parse().ok(), artist: f[2].to_string(), title: f[3].to_string() };
+            out.push((f[4].to_string(), r));
+        }
+    }
+    out
+}
+
+pub fn format_ratings<'a>(rows: impl Iterator<Item = (&'a str, &'a Rated)>) -> String {
+    let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let mut rows: Vec<(&str, &Rated)> = rows.collect();
+    rows.sort_by(|a, b| a.0.cmp(b.0));
+    let mut s = format!("{RATINGS_HEADER}\n");
+    for (k, r) in rows {
+        s.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\n",
+            r.stars,
+            r.changed,
+            r.dur.map(|d| format!("{d:.1}")).unwrap_or_default(),
+            clean(&r.artist),
+            clean(&r.title),
+            clean(k)
+        ));
+    }
+    s
 }
 
 impl Ratings {
     pub fn load(file: PathBuf) -> Self {
         let mut map = std::collections::HashMap::new();
         if let Ok(text) = fs::read_to_string(&file) {
-            for line in text.lines() {
-                if line.starts_with('#') {
-                    continue;
-                }
-                let f: Vec<&str> = line.splitn(5, '\t').collect();
-                if f.len() < 5 {
-                    continue;
-                }
-                let Ok(stars) = f[0].parse::<u8>() else { continue };
-                if !(1..=5).contains(&stars) {
-                    continue;
-                }
-                map.insert(
-                    PathBuf::from(f[4]),
-                    Rated { stars, dur: f[1].parse().ok(), artist: f[2].to_string(), title: f[3].to_string() },
-                );
+            for (k, r) in parse_ratings(&text) {
+                map.insert(PathBuf::from(k), r);
             }
         }
         Ratings { map, file, rev: 0 }
+    }
+
+    /// Sustituye todas las puntuaciones (al sincronizar con el móvil).
+    pub fn replace_all(&mut self, rows: Vec<(PathBuf, Rated)>) {
+        self.map = rows.into_iter().collect();
+        self.rev += 1;
+    }
+
+    /// Todas las puntuaciones, incluidas las quitadas (0 estrellas), con su fecha.
+    pub fn entries(&self) -> impl Iterator<Item = (&PathBuf, &Rated)> {
+        self.map.iter()
     }
 
     pub fn get(&self, p: &Path) -> u8 {
@@ -566,32 +646,23 @@ impl Ratings {
 
     /// Pone `stars` (0 = quitar) a una canción. No guarda: llama a `save` después.
     pub fn set(&mut self, t: &Track, stars: u8) {
-        if stars == 0 {
-            self.map.remove(&t.path);
-        } else {
-            self.map.insert(
-                t.path.clone(),
-                Rated { stars: stars.min(5), artist: t.artist.clone(), title: t.title.clone(), dur: t.dur },
-            );
+        if self.get(&t.path) == stars.min(5) {
+            return;
         }
+        if stars == 0 && !self.map.contains_key(&t.path) {
+            return;
+        }
+        // Quitar las estrellas deja la línea con 0 (y su fecha), para la sincronización.
+        self.map.insert(
+            t.path.clone(),
+            Rated { stars: stars.min(5), changed: now_ms(), artist: t.artist.clone(), title: t.title.clone(), dur: t.dur },
+        );
         self.rev += 1;
     }
 
     pub fn save(&self) -> io::Result<()> {
-        let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut rows: Vec<(&PathBuf, &Rated)> = self.map.iter().collect();
-        rows.sort_by(|a, b| a.0.cmp(b.0));
-        let mut s = format!("# {} ratings: stars, duration (s), artist, title, file\n", crate::app::NAME);
-        for (p, r) in rows {
-            s.push_str(&format!(
-                "{}\t{}\t{}\t{}\t{}\n",
-                r.stars,
-                r.dur.map(|d| format!("{d:.1}")).unwrap_or_default(),
-                clean(&r.artist),
-                clean(&r.title),
-                clean(&p.to_string_lossy())
-            ));
-        }
+        let rows: Vec<(String, &Rated)> = self.map.iter().map(|(p, r)| (p.to_string_lossy().into_owned(), r)).collect();
+        let s = format_ratings(rows.iter().map(|(k, r)| (k.as_str(), *r)));
         write_atomic(&self.file, s.as_bytes())
     }
 

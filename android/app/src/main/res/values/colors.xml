@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#171717</color>
+    <color name="bar">#0E0E0E</color>
+    <color name="text">#EDEDED</color>
+    <color name="accent">#F2A54A</color>
+    <color name="icon_bg">#1D1D1D</color>
+</resources>

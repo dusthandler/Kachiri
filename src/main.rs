@@ -4,6 +4,7 @@
 #[macro_use]
 mod i18n;
 mod app;
+mod sync;
 mod audio;
 mod library;
 mod media;
