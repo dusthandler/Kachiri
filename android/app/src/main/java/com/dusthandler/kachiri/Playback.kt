@@ -52,8 +52,13 @@ object Playback {
     /** Nombre del altavoz al que se está emitiendo, o null si suena en el móvil. */
     var castDevice by mutableStateOf<String?>(null)
         private set
-    var error by mutableStateOf<String?>(null)
     var ready by mutableStateOf(false)
+        private set
+    /** Cambia cuando la posición da un salto o se sabe la duración (con la música en pausa, es cuando hay que mirarla). */
+    var moved by mutableIntStateOf(0)
+        private set
+    /** Volumen del altavoz al emitir: actual y máximo. */
+    var castVolume by mutableStateOf(0 to 20)
         private set
     /** Cambia cuando se pasa de canción a mano (la lista la centra en pantalla, como en el PC). */
     var jump by mutableIntStateOf(0)
@@ -151,10 +156,12 @@ object Playback {
         val p = inner ?: return
         val ref = NowRef(source, key)
         val item = mediaItem(ref) ?: return
-        error = null
         markNow(ref)
         upcoming = pickNext(ref, auto = true)
         val items = listOfNotNull(item, upcoming?.let { mediaItem(it) })
+        // El altavoz carga la canción sonando o en pausa según esté en ese momento; si la orden de reproducir
+        // le llega después, mientras aún carga, la ignora.
+        if (castDevice != null) p.playWhenReady = playNow
         p.setMediaItems(items, 0, startMs)
         p.prepare()
         p.playWhenReady = playNow
@@ -183,7 +190,7 @@ object Playback {
             p.isPlaying -> p.pause()
             p.mediaItemCount > 0 -> {
                 if (p.playbackState == Player.STATE_IDLE) p.prepare()
-                if (p.playbackState == Player.STATE_ENDED) p.seekTo(0, 0)
+                if (p.playbackState == Player.STATE_ENDED) p.seekTo(p.currentMediaItemIndex, 0)
                 p.play()
             }
             now != null -> now?.let { play(it.source, it.key) }
@@ -196,7 +203,9 @@ object Playback {
         jump++
         val cur = now ?: return playList(Store.view)
         val target = upcoming ?: pickNext(cur, auto = false) ?: return
-        if (p.mediaItemCount > 1 && p.currentMediaItemIndex == 0 && p.getMediaItemAt(1).mediaId == target.mediaId) {
+        // En un altavoz se carga de nuevo: tarda igual, y así su cola vuelve a empezar.
+        val ready = p.currentMediaItemIndex + 1
+        if (castDevice == null && ready < p.mediaItemCount && p.getMediaItemAt(ready).mediaId == target.mediaId) {
             p.seekToNextMediaItem() // ya estaba preparada: sin espera
             p.playWhenReady = true
         } else {
@@ -267,14 +276,16 @@ object Playback {
             Store.shuffle && u.key !in shufflePlayed && activeQueue(cur.source).any { it.first == u.source && it.second.key == u.key }
         }
         val next = keep ?: pickNext(cur, auto = true)
-        val have = if (p.mediaItemCount > 1) p.getMediaItemAt(1).mediaId else null
+        val at = p.currentMediaItemIndex + 1
+        val n = p.mediaItemCount
+        val have = if (at < n) p.getMediaItemAt(at).mediaId else null
         upcoming = next
         if (have == next?.mediaId) return@Runnable
         val item = next?.let { mediaItem(it) }
         when {
-            item == null && p.mediaItemCount > 1 -> p.removeMediaItems(1, p.mediaItemCount)
-            item != null && p.mediaItemCount > 1 -> p.replaceMediaItems(1, p.mediaItemCount, listOf(item))
-            item != null -> p.addMediaItem(item)
+            item == null -> if (at < n) p.removeMediaItems(at, n)
+            at < n -> p.replaceMediaItems(at, n, listOf(item))
+            else -> p.addMediaItem(item)
         }
     }
 
@@ -295,16 +306,25 @@ object Playback {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val p = inner ?: return
             val ref = mediaItem?.mediaId?.let { NowRef.parse(it) } ?: return
-            // Al poner canciones nuevas, play() ya ha dejado preparada la siguiente.
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+            // Al poner canciones nuevas, play() ya la ha apuntado y ha dejado preparada la siguiente. Si es
+            // otra, el altavoz ha cambiado por su cuenta: se le sigue, para enseñar siempre lo que suena.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && ref == now) return
             if (ref != now) markNow(ref)
-            // Lo que ya sonó sobra; detrás de la actual va la siguiente que toque.
+            // Lo que ya sonó sobra; detrás de la actual va la siguiente que toque. En un altavoz no se quita:
+            // el receptor de Google pierde la cuenta de por dónde va, y salta una canción o se calla.
             val idx = p.currentMediaItemIndex
-            if (idx > 0) p.removeMediaItems(0, idx)
+            if (idx > 0 && castDevice == null) p.removeMediaItems(0, idx)
             main.removeCallbacks(refreshUpcoming)
             refreshUpcoming.run()
             saveResume()
         }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) moved++
+        }
+
+        override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) = readVolume()
 
         override fun onPlaybackStateChanged(state: Int) {
             isBuffering = state == Player.STATE_BUFFERING
@@ -324,13 +344,13 @@ object Playback {
         }
 
         override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+            readVolume()
             castDevice = if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) CastServer.deviceName() ?: "" else null
             CastServer.keepAwake(isPlaying && castDevice != null)
         }
 
         override fun onPlayerError(e: PlaybackException) {
-            val t = currentTrack()
-            error = t?.title
+            currentTrack()?.let { Store.message = Store.app.getString(R.string.cant_play, it.title) }
             // Una canción que no se puede abrir no para la música: se pasa a la siguiente.
             main.postDelayed({
                 val p = inner ?: return@postDelayed
@@ -341,6 +361,15 @@ object Playback {
                 }
             }, 800)
         }
+    }
+
+    private fun readVolume() {
+        val p = inner ?: return
+        castVolume = p.deviceVolume to (p.deviceInfo.maxVolume.takeIf { it > 0 } ?: 20)
+    }
+
+    fun setCastVolume(v: Int) {
+        inner?.setDeviceVolume(v, 0)
     }
 
     // ----------------------------------------------------------------- reanudar

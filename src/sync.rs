@@ -54,6 +54,10 @@ pub trait Device {
     fn upload(&mut self, local: &Path, path: &str, size: u64, progress: &mut dyn FnMut(u64) -> bool) -> io::Result<()>;
     fn download(&mut self, path: &str, local: &Path, progress: &mut dyn FnMut(u64) -> bool) -> io::Result<()>;
     fn delete(&mut self, path: &str) -> io::Result<()>;
+    /// Borra una carpeta solo si está vacía. Dice si la ha borrado.
+    fn remove_if_empty(&mut self, dir: &str) -> io::Result<bool>;
+    /// Sigue conectado (para distinguir un fallo suelto de un cable desenchufado).
+    fn alive(&mut self) -> bool;
     /// Espacio libre en el almacenamiento, si se sabe.
     fn free_space(&mut self) -> Option<u64>;
 }
@@ -84,11 +88,9 @@ pub struct PcPlaylist {
 /// Foto del PC que se pasa al hilo de sincronización.
 #[derive(Clone)]
 pub struct PcSnapshot {
-    /// Carpetas de la biblioteca (las que están conectadas).
+    /// Carpetas de la biblioteca. Tienen que estar todas: con un disco desconectado no se
+    /// sincroniza, porque parecería que sus canciones se han borrado.
     pub roots: Vec<PathBuf>,
-    /// Carpetas de la biblioteca que ahora mismo no están (disco desconectado): no se sincroniza,
-    /// porque parecería que sus canciones se han borrado.
-    pub offline: Vec<PathBuf>,
     pub songs: Vec<PcSong>,
     pub ratings: Vec<(PathBuf, Rated)>,
     pub playlists: Vec<PcPlaylist>,
@@ -206,6 +208,14 @@ fn file_size_mtime(p: &Path) -> Option<(u64, u64)> {
     }
     let mt = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     Some((m.len(), mt))
+}
+
+/// La fecha es la misma. MTP da las fechas en la hora local del móvil: si cambia de zona horaria (un
+/// viaje) o entra el horario de verano, todas se mueven horas enteras (o cuartos de hora) a la vez.
+/// Eso no es un cambio del archivo. Tampoco los 2 segundos de precisión de algunas tarjetas.
+fn same_time(a: u64, b: u64) -> bool {
+    let d = a.abs_diff(b);
+    d <= 2 || (d <= 26 * 3600 && matches!(d % 900, 0..=2 | 898..=899))
 }
 
 fn phone_key(rel: &str) -> String {
@@ -340,8 +350,8 @@ pub struct Plan {
     pub to_pc: Vec<(String, PathBuf, u64, bool)>,
     /// Canciones que se borran del móvil (ruta relativa).
     pub del_phone: Vec<String>,
-    /// Canciones del PC que van a la Papelera.
-    pub del_pc: Vec<PathBuf>,
+    /// Canciones del PC que van a la Papelera (ruta relativa, archivo).
+    pub del_pc: Vec<(String, PathBuf)>,
     /// Estrellas que cambian en cada lado.
     pub stars_to_phone: usize,
     pub stars_to_pc: usize,
@@ -358,6 +368,8 @@ pub struct Plan {
     pub duplicates: Vec<PathBuf>,
     pub bytes_to_phone: u64,
     pub bytes_to_pc: u64,
+    /// Lo que se libera en el móvil antes de copiar (canciones que se borran o se sustituyen).
+    pub bytes_freed: u64,
     pub phone_free: Option<u64>,
 
     // Lo que hay que escribir.
@@ -369,6 +381,8 @@ pub struct Plan {
     /// Para guardar la base al terminar: rel → (archivo del PC, tamaño en el móvil esperado).
     final_songs: Vec<(String, PathBuf)>,
     final_playlists: Vec<(String, u64)>,
+    /// Carpetas de la biblioteca (ver `remove_empty_dirs`).
+    roots: Vec<PathBuf>,
     base_file: PathBuf,
     device_id: String,
     model: String,
@@ -390,15 +404,11 @@ impl Plan {
             && self.pl_del_pc.is_empty()
     }
 
-    /// No cabe en el móvil.
-    pub fn too_big(&self) -> bool {
-        match self.phone_free {
-            Some(free) => {
-                let freed: u64 = 0; // lo que se borra del móvil se cuenta aparte; aquí, margen de 200 MB
-                self.bytes_to_phone + 200 * 1024 * 1024 > free + freed
-            }
-            None => false,
-        }
+    /// Cuánto falta de sitio en el móvil, si no cabe (dejando 200 MB libres para que respire).
+    pub fn missing_space(&self) -> Option<u64> {
+        let free = self.phone_free? + self.bytes_freed;
+        let need = self.bytes_to_phone + 200 * 1024 * 1024;
+        (self.bytes_to_phone > 0 && need > free).then(|| need - free)
     }
 }
 
@@ -413,9 +423,14 @@ struct PcFile {
 pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
     let base_file = pc.base_dir.join(format!("{}.tsv", safe_component(&phone.device_id)));
     let base = Base::load(&base_file);
+    // Canciones que se estaban copiando al móvil cuando algo cortó la última sincronización (el
+    // cable, un cuelgue): si en el móvil han quedado a medias, no son un cambio hecho allí.
+    let pending: HashSet<String> =
+        fs::read_to_string(pending_file(&base_file)).map(|t| t.lines().map(str::to_string).collect()).unwrap_or_default();
     let mut p = Plan {
         mode: Some(mode),
         phone_free: phone.free,
+        roots: pc.roots.clone(),
         base_file,
         device_id: phone.device_id.clone(),
         model: phone.model.clone(),
@@ -458,7 +473,7 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
         None => true,
     };
     let ph_changed = |rel: &str, f: &PhoneSong| match base.songs.get(rel) {
-        Some(&(_, _, s, m)) => s != f.size || (m != 0 && f.mtime != 0 && m != f.mtime),
+        Some(&(_, _, s, m)) => s != f.size || (m != 0 && f.mtime != 0 && !same_time(m, f.mtime)),
         None => true,
     };
     let same_file = |a: &PcFile, b: &PhoneSong| a.size == b.size;
@@ -470,6 +485,14 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
         let a = pcs.get(rel);
         let b = phone.songs.get(rel);
         let in_base = base.songs.contains_key(rel);
+        if let (Some(a), Some(b)) = (a, b) {
+            if pending.contains(rel) && !same_file(a, b) {
+                p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
+                p.bytes_freed += b.size;
+                final_rels.push((rel.clone(), a.song.path.clone()));
+                continue;
+            }
+        }
         match mode {
             Mode::PcToPhone => match (a, b) {
                 (Some(a), Some(b)) => {
@@ -477,6 +500,7 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                     let stale = !same_file(a, b) || (in_base && pc_changed(rel, a));
                     if stale {
                         p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
+                        p.bytes_freed += b.size;
                     }
                     final_rels.push((rel.clone(), a.song.path.clone()));
                 }
@@ -484,15 +508,17 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                     p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
                     final_rels.push((rel.clone(), a.song.path.clone()));
                 }
-                (None, Some(_)) => p.del_phone.push(rel.clone()),
+                (None, Some(b)) => {
+                    p.del_phone.push(rel.clone());
+                    p.bytes_freed += b.size;
+                }
                 (None, None) => {}
             },
             Mode::PhoneToPc => match (a, b) {
                 (Some(a), Some(b)) => {
+                    // Si solo cambió en el PC, el móvil no tiene nada nuevo que pasar: se deja.
                     if !same_file(a, b) && ph_changed(rel, b) {
                         p.to_pc.push((rel.clone(), a.song.path.clone(), b.size, true));
-                    } else if !same_file(a, b) {
-                        // Cambió solo en el PC: el móvil manda, pero no ha cambiado nada en él. Se deja.
                     }
                     final_rels.push((rel.clone(), a.song.path.clone()));
                 }
@@ -502,7 +528,7 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                 }
                 (Some(a), None) => {
                     if in_base {
-                        p.del_pc.push(a.song.path.clone());
+                        p.del_pc.push((rel.clone(), a.song.path.clone()));
                     } else {
                         p.pc_only_untouched += 1;
                     }
@@ -524,7 +550,12 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                             p.to_pc.push((rel.clone(), a.song.path.clone(), b.size, true));
                         } else {
                             p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
+                            p.bytes_freed += b.size;
                         }
+                    } else if in_base && pc_changed(rel, a) {
+                        // Mismo tamaño pero retocada en el PC (etiquetas corregidas, p. ej.).
+                        p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
+                        p.bytes_freed += b.size;
                     }
                     final_rels.push((rel.clone(), a.song.path.clone()));
                 }
@@ -532,7 +563,7 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                     // Si estaba en la base, se borró en el móvil: se borra del PC salvo que en el PC
                     // haya cambiado después (entonces se conserva y vuelve al móvil).
                     if in_base && !pc_changed(rel, a) {
-                        p.del_pc.push(a.song.path.clone());
+                        p.del_pc.push((rel.clone(), a.song.path.clone()));
                     } else {
                         p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
                         final_rels.push((rel.clone(), a.song.path.clone()));
@@ -541,6 +572,7 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                 (None, Some(b)) => {
                     if in_base && !ph_changed(rel, b) {
                         p.del_phone.push(rel.clone());
+                        p.bytes_freed += b.size;
                     } else {
                         p.to_pc.push((rel.clone(), dest_for(rel), b.size, false));
                         final_rels.push((rel.clone(), dest_for(rel)));
@@ -744,6 +776,23 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
     p
 }
 
+/// Quita las carpetas que se hayan quedado vacías al irse `path`, sin pasar de la biblioteca.
+fn remove_empty_dirs(path: &Path, roots: &[PathBuf]) {
+    let mut dir = path.parent();
+    while let Some(d) = dir.filter(|d| roots.iter().any(|r| *d != r.as_path() && d.starts_with(r))) {
+        // Si tiene algo dentro, el sistema no la borra.
+        if fs::remove_dir(d).is_err() {
+            return;
+        }
+        dir = d.parent();
+    }
+}
+
+/// Lista de lo que se está copiando al móvil, junto a la base.
+fn pending_file(base: &Path) -> PathBuf {
+    base.with_extension("pending")
+}
+
 fn phone_playlist_text(entries: &[Entry], foreign: Option<&Vec<String>>) -> String {
     let mut tracks: Vec<Track> =
         entries.iter().map(|e| to_track(PathBuf::from(phone_key(&e.rel)), &e.title, &e.artist, &e.album, e.dur)).collect();
@@ -774,6 +823,8 @@ pub struct Outcome {
     pub trashed_pc: usize,
     pub errors: Vec<String>,
     pub cancelled: bool,
+    /// Se ha perdido el móvil a mitad (cable desenchufado).
+    pub lost: bool,
     /// Hay que volver a leer la biblioteca del PC (han llegado o se han ido canciones).
     pub pc_library_changed: bool,
 }
@@ -788,6 +839,16 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
     };
     let mut phone_sizes: HashMap<String, (u64, u64)> = HashMap::new();
     let mut failed: HashSet<String> = HashSet::new();
+    let pending = pending_file(&plan.base_file);
+    if !plan.to_phone.is_empty() {
+        // Si algo corta la copia, la próxima vez se sabrá qué canciones pueden estar a medias.
+        let list: String = plan.to_phone.iter().map(|(_, rel, _)| format!("{rel}\n")).collect();
+        let saved = pending.parent().map(fs::create_dir_all).unwrap_or(Ok(())).and_then(|()| library::write_atomic(&pending, list.as_bytes()));
+        if let Err(e) = saved {
+            out.errors.push(format!("{}: {e}", pending.display()));
+            return out;
+        }
+    }
 
     // 1. Primero se libera espacio en el móvil.
     for rel in &plan.del_phone {
@@ -798,12 +859,36 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
         }
         match dev.delete(&phone_key(rel)) {
             Ok(()) => out.deleted_phone += 1,
-            Err(e) => out.errors.push(format!("{rel}: {e}")),
+            Err(e) => {
+                failed.insert(rel.clone());
+                out.errors.push(format!("{rel}: {e}"));
+                if !dev.alive() {
+                    out.lost = true;
+                    break;
+                }
+            }
         }
         prog.files_done += 1;
     }
+    // Las carpetas que se han quedado vacías sobran.
+    if !out.cancelled && !out.lost {
+        let mut dirs: HashSet<&str> = HashSet::new();
+        for rel in &plan.del_phone {
+            let mut d = rel.as_str();
+            while let Some((up, _)) = d.rsplit_once('/') {
+                dirs.insert(up);
+                d = up;
+            }
+        }
+        let mut dirs: Vec<&str> = dirs.into_iter().collect();
+        // De dentro hacia fuera.
+        dirs.sort_by_key(|d| std::cmp::Reverse(d.matches('/').count()));
+        for d in dirs {
+            let _ = dev.remove_if_empty(&phone_key(d));
+        }
+    }
     // 2. Del PC al móvil.
-    if !out.cancelled {
+    if !out.cancelled && !out.lost {
         for (local, rel, size) in &plan.to_phone {
             prog.current = rel.clone();
             let start = prog.done_bytes;
@@ -831,13 +916,18 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
                 }
                 Err(e) => {
                     failed.insert(rel.clone());
+                    // Con el cable fuera no hay más que explicar: no es un fallo de esta canción.
+                    if !dev.alive() {
+                        out.lost = true;
+                        break;
+                    }
                     out.errors.push(format!("{rel}: {e}"));
                 }
             }
         }
     }
     // 3. Del móvil al PC (primero a un temporal; si sustituye a otro, el viejo va a la Papelera).
-    if !out.cancelled {
+    if !out.cancelled && !out.lost {
         for (rel, dest, size, replaces) in &plan.to_pc {
             prog.current = rel.clone();
             let start = prog.done_bytes;
@@ -878,14 +968,19 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
                         out.cancelled = true;
                         break;
                     }
+                    // Con el cable fuera no hay más que explicar: no es un fallo de esta canción.
+                    if !dev.alive() {
+                        out.lost = true;
+                        break;
+                    }
                     out.errors.push(format!("{rel}: {e}"));
                 }
             }
         }
     }
     // 4. Lo que sobra en el PC, a la Papelera.
-    if !out.cancelled {
-        for path in &plan.del_pc {
+    if !out.cancelled && !out.lost {
+        for (rel, path) in &plan.del_pc {
             prog.current = path.to_string_lossy().into_owned();
             if !report(&prog) {
                 out.cancelled = true;
@@ -895,13 +990,17 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
                 Ok(()) => {
                     out.trashed_pc += 1;
                     out.pc_library_changed = true;
+                    remove_empty_dirs(path, &plan.roots);
                 }
-                Err(e) => out.errors.push(format!("{}: {e}", path.display())),
+                Err(e) => {
+                    failed.insert(rel.clone());
+                    out.errors.push(format!("{}: {e}", path.display()));
+                }
             }
             prog.files_done += 1;
         }
     }
-    if out.cancelled {
+    if out.cancelled || out.lost {
         // Se deja todo como estaba la base: la próxima vez se retoma donde se quedó.
         return out;
     }
@@ -947,11 +1046,15 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
     }
 
     // 6. La base: cómo ha quedado todo. Se vuelve a mirar el móvil para apuntar tamaños y fechas reales.
-    let listed: HashMap<String, (u64, u64)> = dev
-        .list(PHONE_MUSIC)
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+    let listed = match dev.list(PHONE_MUSIC) {
+        Ok(l) => l.unwrap_or_default(),
+        Err(e) => {
+            out.lost = !dev.alive();
+            out.errors.push(e.to_string());
+            return out;
+        }
+    };
+    let listed: HashMap<String, (u64, u64)> = listed
         .into_iter()
         .filter_map(|f| rel_of_key(&f.path).map(|r| (r.to_string(), (f.size, f.mtime))))
         .collect();
@@ -965,9 +1068,20 @@ pub fn apply(dev: &mut dyn Device, plan: &Plan, report: &mut dyn FnMut(&Progress
         };
         base.songs.insert(rel.clone(), (ps, pm, ms, mm));
     }
+    // Lo que no se pudo copiar o borrar sigue como estaba en la base anterior: se reintentará.
+    if !failed.is_empty() {
+        let old = Base::load(&plan.base_file);
+        for rel in &failed {
+            if let Some(v) = old.songs.get(rel) {
+                base.songs.entry(rel.clone()).or_insert(*v);
+            }
+        }
+    }
     base.playlists = plan.final_playlists.iter().cloned().collect();
     if let Err(e) = base.save(&plan.base_file, &plan.device_id, &plan.model) {
         out.errors.push(format!("base: {e}"));
+    } else {
+        let _ = fs::remove_file(&pending);
     }
     out
 }
@@ -1089,10 +1203,12 @@ pub mod trash {
 // ------------------------------------------------------------------------- móvil de pruebas
 
 /// Un "móvil" que es una carpeta normal. Sirve para las pruebas.
+#[cfg(test)]
 pub struct FolderDevice {
     pub root: PathBuf,
 }
 
+#[cfg(test)]
 impl Device for FolderDevice {
     fn name(&self) -> String {
         "Carpeta".into()
@@ -1147,6 +1263,12 @@ impl Device for FolderDevice {
     }
     fn delete(&mut self, path: &str) -> io::Result<()> {
         fs::remove_file(self.root.join(path))
+    }
+    fn remove_if_empty(&mut self, dir: &str) -> io::Result<bool> {
+        Ok(fs::remove_dir(self.root.join(dir)).is_ok())
+    }
+    fn alive(&mut self) -> bool {
+        self.root.is_dir()
     }
     fn free_space(&mut self) -> Option<u64> {
         None
@@ -1206,7 +1328,6 @@ mod tests {
                 .collect();
             PcSnapshot {
                 roots: vec![self.pc_root.clone()],
-                offline: vec![],
                 songs,
                 ratings: ratings.entries().map(|(p, r)| (p.clone(), r.clone())).collect(),
                 playlists,
@@ -1296,12 +1417,12 @@ mod tests {
     fn newest_moves_changes_both_ways_and_deletions() {
         let w = World::new("newest");
         put(&w.pc_root.join("A/01 uno.mp3"), "uno");
-        put(&w.pc_root.join("A/02 dos.mp3"), "dos");
+        put(&w.pc_root.join("B/Disco/02 dos.mp3"), "dos");
         rate(&w, "A/01 uno.mp3", 3, 1000);
         let (_, out) = w.sync(Mode::PcToPhone);
         assert!(out.errors.is_empty());
         // En el móvil: se borra una canción, llega otra y se cambian las estrellas (más tarde).
-        fs::remove_file(w.phone_song("A/02 dos.mp3")).unwrap();
+        fs::remove_file(w.phone_song("B/Disco/02 dos.mp3")).unwrap();
         put(&w.phone_song("C/09 nueva.mp3"), "nueva");
         let mut rows = library::parse_ratings(&fs::read_to_string(w.phone.join(PHONE_DATA).join("ratings.tsv")).unwrap());
         rows.iter_mut().for_each(|(_, r)| {
@@ -1310,14 +1431,15 @@ mod tests {
         });
         put(&w.phone.join(PHONE_DATA).join("ratings.tsv"), &library::format_ratings(rows.iter().map(|(k, r)| (k.as_str(), r))));
         // En el PC: una canción nueva.
-        put(&w.pc_root.join("B/05 pc.mp3"), "pc");
+        put(&w.pc_root.join("D/05 pc.mp3"), "pc");
         let (plan, out) = w.sync(Mode::Newest);
         assert!(out.errors.is_empty(), "{:?}", out.errors);
         assert_eq!(plan.del_pc.len(), 1, "{plan:?}");
         assert_eq!(plan.to_pc.len(), 1);
         assert_eq!(plan.to_phone.len(), 1);
         assert_eq!(plan.stars_to_pc, 1);
-        assert!(w.phone_song("B/05 pc.mp3").exists());
+        assert!(w.phone_song("D/05 pc.mp3").exists());
+        assert!(!w.pc_root.join("B").exists(), "la carpeta que se queda vacía también se va");
         assert!(w.pc_root.join("C/09 nueva.mp3").exists());
         let r = library::Ratings::load(w.data.join("ratings.tsv"));
         assert_eq!(r.get(&w.pc_root.join("A/01 uno.mp3")), 5);
@@ -1345,12 +1467,84 @@ mod tests {
         assert!(out.errors.is_empty());
         assert_eq!(plan.pl_to_pc, vec!["Movil".to_string()]);
         let pc = fs::read_to_string(library::playlist_path(&w.data.join("playlists"), "Movil")).unwrap();
-        assert!(pc.contains(&w.pc_root.join("A/01 uno.mp3").to_string_lossy().into_owned()), "{pc}");
+        // (En Windows, con las barras de Windows.)
+        let file = w.pc_root.join("A").join("01 uno.mp3");
+        assert!(pc.contains(&file.to_string_lossy().into_owned()), "{pc}");
         // Borrada en el PC → en "lo más reciente" se borra en el móvil.
         fs::remove_file(library::playlist_path(&w.data.join("playlists"), "Favoritas")).unwrap();
         let (plan, _) = w.sync(Mode::Newest);
         assert_eq!(plan.pl_del_phone, vec!["Favoritas".to_string()]);
         assert!(!w.phone.join(PHONE_DATA).join("playlists/Favoritas.m3u8").exists());
+    }
+
+    #[test]
+    fn half_copied_song_never_replaces_the_original() {
+        let w = World::new("half");
+        put(&w.pc_root.join("A/01 uno.mp3"), "entera y verdadera");
+        // El cable se soltó a mitad: en el móvil hay un trozo, y es más reciente que el original.
+        put(&w.phone_song("A/01 uno.mp3"), "entera");
+        put(&w.data.join("devices/abc-123.pending"), "A/01 uno.mp3\n");
+        let (plan, out) = w.sync(Mode::Newest);
+        assert!(out.errors.is_empty(), "{:?}", out.errors);
+        assert_eq!((plan.to_phone.len(), plan.to_pc.len()), (1, 0));
+        assert_eq!(fs::read_to_string(w.phone_song("A/01 uno.mp3")).unwrap(), "entera y verdadera");
+        // Terminada bien, ya no queda nada apuntado a medias.
+        assert!(!w.data.join("devices/abc-123.pending").exists());
+    }
+
+    #[test]
+    fn cancelling_keeps_the_previous_base() {
+        let w = World::new("cancel");
+        put(&w.pc_root.join("A/01 uno.mp3"), "uno");
+        w.sync(Mode::PcToPhone);
+        let base = fs::read_to_string(w.data.join("devices/abc-123.tsv")).unwrap();
+        put(&w.pc_root.join("A/02 dos.mp3"), "dos");
+        let mut dev = FolderDevice { root: w.phone.clone() };
+        let st = read_phone(&mut dev).unwrap();
+        let p = plan(&w.snapshot(), &st, Mode::Newest);
+        let out = apply(&mut dev, &p, &mut |_| false);
+        assert!(out.cancelled);
+        assert_eq!(fs::read_to_string(w.data.join("devices/abc-123.tsv")).unwrap(), base);
+        // Y al repetir se completa.
+        let (_, out) = w.sync(Mode::Newest);
+        assert!(out.errors.is_empty() && w.phone_song("A/02 dos.mp3").exists());
+    }
+
+    #[test]
+    fn emptied_folders_are_removed() {
+        let w = World::new("empty");
+        put(&w.pc_root.join("A/Disco/01 uno.mp3"), "uno");
+        put(&w.pc_root.join("B/02 dos.mp3"), "dos");
+        w.sync(Mode::PcToPhone);
+        fs::remove_dir_all(w.pc_root.join("A")).unwrap();
+        w.sync(Mode::PcToPhone);
+        assert!(!w.phone.join(PHONE_MUSIC).join("A").exists());
+        assert!(w.phone_song("B/02 dos.mp3").exists());
+    }
+
+    #[test]
+    fn retagged_song_travels_even_with_the_same_size() {
+        let w = World::new("retag");
+        let song = w.pc_root.join("A/01 uno.mp3");
+        put(&song, "etiqueta-a");
+        w.sync(Mode::PcToPhone);
+        put(&song, "etiqueta-b");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(100);
+        fs::File::options().write(true).open(&song).unwrap().set_modified(later).unwrap();
+        let (plan, _) = w.sync(Mode::Newest);
+        assert_eq!(plan.to_phone.len(), 1);
+        assert_eq!(fs::read_to_string(w.phone_song("A/01 uno.mp3")).unwrap(), "etiqueta-b");
+    }
+
+    #[test]
+    fn time_zone_changes_are_not_changes() {
+        let t = 1_797_811_200;
+        assert!(same_time(t, t + 2));
+        assert!(same_time(t, t + 3600));
+        assert!(same_time(t + 5 * 3600 + 1800, t));
+        assert!(same_time(t, t + 12 * 3600 - 1));
+        assert!(!same_time(t, t + 70));
+        assert!(!same_time(t, t + 40 * 3600));
     }
 
     #[test]

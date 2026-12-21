@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +31,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -66,6 +69,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -140,12 +146,13 @@ fun MainScreen(onAskPermission: () -> Unit) {
         },
     ) {
         Box(Modifier.fillMaxSize().background(K.bg)) {
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.background(K.bar).windowInsetsPadding(WindowInsets.statusBars)) {
+            // Con el reproductor encima, TalkBack no debe leer la lista que queda tapada.
+            Column(Modifier.fillMaxSize().then(if (playerOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
+                Column(Modifier.background(K.bar).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets)) {
                     TopBar(onMenu = { scope.launch { drawer.open() } }, onDialog = { dlg = it })
                     if (Store.view == Source.LIBRARY) SearchArea()
                 }
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).windowInsetsPadding(sideInsets)) {
                     TrackList(onMenu = { sheet = it }, onDialog = { dlg = it })
                     SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
                 }
@@ -224,7 +231,7 @@ private fun SearchArea() {
     Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).background(K.field).padding(horizontal = 14.dp),
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).background(K.field).border(1.dp, K.line, RoundedCornerShape(21.dp)).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(KIcons.Search, null, Modifier.size(18.dp), tint = K.faint)
@@ -257,7 +264,8 @@ private fun SearchArea() {
             }
             Box {
                 val active = Store.starFilter != StarFilter.Any
-                IconButton(onClick = { starMenu = true }) {
+                val label = stringResource(R.string.filter_stars)
+                IconButton(onClick = { starMenu = true }, Modifier.semantics { contentDescription = label }) {
                     OneStar(18.dp, if (active) K.accent else K.dim)
                 }
                 StarFilterMenu(starMenu) { starMenu = false }
@@ -362,6 +370,7 @@ private fun TrackList(onMenu: (Row) -> Unit, onDialog: (Dlg) -> Unit) {
 @Composable
 private fun TrackRow(r: Row, playing: Boolean, onMenu: (Row) -> Unit) {
     val missing = r.track == null
+    val more = stringResource(R.string.more)
     val stars = if (r.track != null) { Store.rev; Store.stars(r.key) } else 0
     Row(
         Modifier
@@ -370,6 +379,7 @@ private fun TrackRow(r: Row, playing: Boolean, onMenu: (Row) -> Unit) {
             .combinedClickable(
                 onClick = { if (!missing) Playback.play(Store.view, r.key) else Store.message = Store.app.getString(R.string.not_on_phone) },
                 onLongClick = { onMenu(r) },
+                onLongClickLabel = more,
             )
             .padding(start = 16.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -411,19 +421,6 @@ private fun EmptyList(view: String, onDialog: (Dlg) -> Unit) {
 // --------------------------------------------------------------------------- mini reproductor
 
 @Composable
-private fun rememberPosition(): Pair<Long, Long> {
-    val v = produceState(0L to 0L) {
-        while (true) {
-            val p = Playback.player
-            val dur = p?.duration?.takeIf { it > 0 } ?: (Playback.currentTrack()?.durMs ?: 0)
-            value = (p?.currentPosition ?: 0) to dur
-            kotlinx.coroutines.delay(if (Playback.isPlaying) 250 else 800)
-        }
-    }
-    return v.value
-}
-
-@Composable
 fun ArtImage(t: Track?, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp, px: Int = 256) {
     val bmp by produceState<Bitmap?>(t?.let { Art.cached(it) }, t?.id) {
         value = t?.let { withContext(Dispatchers.IO) { Art.load(it, px) } }
@@ -438,9 +435,9 @@ fun ArtImage(t: Track?, size: androidx.compose.ui.unit.Dp, corner: androidx.comp
 @Composable
 private fun MiniPlayer(onOpen: () -> Unit) {
     val t = Playback.now?.let { Store.rev; Playback.currentTrack() }
-    Column(Modifier.background(K.bar).windowInsetsPadding(WindowInsets.navigationBars)) {
+    Column(Modifier.background(K.bar).windowInsetsPadding(WindowInsets.navigationBars).windowInsetsPadding(sideInsets)) {
         if (t == null) return@Column
-        val (pos, dur) = rememberPosition()
+        val (pos, dur) = rememberPosition(500)
         Box(Modifier.fillMaxWidth().height(2.dp).background(K.line)) {
             val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
             Box(Modifier.fillMaxWidth(f).height(2.dp).background(K.accent))
@@ -467,7 +464,7 @@ private fun MiniPlayer(onOpen: () -> Unit) {
 @Composable
 private fun PermissionScreen(onAsk: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(K.bg).windowInsetsPadding(WindowInsets.statusBars).padding(32.dp),
+        Modifier.fillMaxSize().background(K.bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets).verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("Kachiri", color = K.text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)

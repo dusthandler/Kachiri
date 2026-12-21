@@ -69,6 +69,10 @@ S = [
  ("sync_body", "With Kachiri for Windows or Linux you can copy your music, playlists and ratings to this phone, and back.\n\n1. Connect the phone to the computer with a USB cable.\n2. In the phone's USB notification, choose «File transfer».\n3. In Kachiri on the computer, press «Sync with phone» and choose how: from the computer to the phone, from the phone to the computer, or the most recent changes on each side.\n\nThe music is copied to the Music/Kachiri folder on the phone.", "Con Kachiri de PC puedes pasar tu música, tus playlists y tus estrellas a este móvil, y al revés.\n\n1. Conecta el móvil al PC con un cable USB.\n2. En la notificación de USB del móvil, elige «Transferencia de archivos».\n3. En Kachiri de PC, pulsa «Sincronizar con el móvil» y elige cómo: del PC al móvil, del móvil al PC o lo más reciente de cada lado.\n\nLa música se copia en la carpeta Música/Kachiri del móvil."),
  ("about_body", "A light music player for the music you keep on your own devices, by DustHandler. Free and open source (MIT licence).\n\nCasts to speakers and displays with Google Cast. Built with Jetpack Media3 and Compose (Apache 2.0).", "Un reproductor ligero para la música que guardas en tus dispositivos, de DustHandler. Gratis y de código abierto (licencia MIT).\n\nEmite a altavoces y pantallas con Google Cast. Hecho con Jetpack Media3 y Compose (Apache 2.0)."),
  ("source_code", "Source code", "Código fuente"),
+ ("rating", "Rating", "Estrellas"),
+ ("filter_stars", "Filter by rating", "Filtrar por estrellas"),
+ ("remove_filter", "Remove filter", "Quitar el filtro"),
+ ("in_the_mix", "%1$s in the mix", "%1$s en la mezcla"),
  ("ok", "OK", "Aceptar"),
  ("cancel", "Cancel", "Cancelar"),
  ("close", "Close", "Cerrar"),
@@ -78,6 +82,7 @@ S = [
 ]
 P = [
  ("songs", {"one": "%d song", "other": "%d songs"}, {"one": "%d canción", "many": "%d canciones", "other": "%d canciones"}),
+ ("stars", {"one": "%d star", "other": "%d stars"}, {"one": "%d estrella", "many": "%d estrellas", "other": "%d estrellas"}),
  ("added_to", {"one": "%1$d song added to «%2$s»", "other": "%1$d songs added to «%2$s»"}, {"one": "%1$d canción añadida a «%2$s»", "many": "%1$d canciones añadidas a «%2$s»", "other": "%1$d canciones añadidas a «%2$s»"}),
 ]
 

@@ -5,7 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,6 +27,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +37,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.dusthandler.kachiri.Playback
+import com.dusthandler.kachiri.R
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -121,7 +146,16 @@ fun Stars(
             onRate(if (i == n) 0 else i)
         }
     } else Modifier
-    Canvas(modifier.then(touch).width(size * 5 + gap * 4).height(size)) {
+    // Para quien usa la app con TalkBack: cuántas hay y, si se pueden cambiar, subir y bajar.
+    val label = if (n == 0) stringResource(R.string.unrated) else pluralStringResource(R.plurals.stars, n, n)
+    val title = stringResource(R.string.rating)
+    val spoken = if (onRate == null) Modifier.semantics { contentDescription = label } else Modifier.semantics {
+        contentDescription = title
+        stateDescription = label
+        progressBarRangeInfo = ProgressBarRangeInfo(n.toFloat(), 0f..5f, 4)
+        setProgress { v -> val i = v.roundToInt().coerceIn(0, 5); if (i == n) false else { onRate(i); true } }
+    }
+    Canvas(modifier.then(touch).then(spoken).width(size * 5 + gap * 4).height(size)) {
         val step = (size + gap).toPx()
         val r = size.toPx() / 2f
         for (i in 0 until 5) {
@@ -143,11 +177,13 @@ fun OneStar(size: Dp, color: Color, modifier: Modifier = Modifier) {
 
 /** El puntito LED de las listas: encendido = la lista entra en la mezcla. */
 @Composable
-fun Led(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Led(on: Boolean, name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.in_the_mix, name)
     Box(
         modifier
             .size(40.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            .toggleable(on, remember { MutableInteractionSource() }, indication = null, role = Role.Switch, onValueChange = { onClick() })
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(20.dp)) {
@@ -172,7 +208,7 @@ fun FilterChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVect
             .clip(RoundedCornerShape(14.dp))
             .background(K.chip)
             .border(1.dp, K.accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onRemove)
+            .clickable(onClickLabel = stringResource(R.string.remove_filter), onClick = onRemove)
             .padding(start = 10.dp, end = 6.dp)
             .height(28.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -186,9 +222,34 @@ fun FilterChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVect
     }
 }
 
+/** En horizontal, lo que ocupan la cámara y los botones de navegación a los lados. */
+val sideInsets: WindowInsets
+    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+
+/**
+ * Por dónde va lo que suena y cuánto dura. Solo está pendiente con la app a la vista y la música en
+ * marcha; en pausa se mira una vez, cuando algo cambia.
+ */
+@Composable
+fun rememberPosition(everyMs: Long): Pair<Long, Long> {
+    val owner = LocalLifecycleOwner.current
+    val playing = Playback.isPlaying
+    val pos by produceState(0L to 0L, playing, Playback.now, Playback.moved, Playback.ready) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            do {
+                val p = Playback.player
+                val dur = p?.duration?.takeIf { it > 0 } ?: (Playback.currentTrack()?.durMs ?: 0)
+                value = (p?.currentPosition ?: 0) to dur
+                delay(everyMs)
+            } while (playing)
+        }
+    }
+    return pos
+}
+
 fun fmtTime(ms: Long): String {
     if (ms <= 0) return "0:00"
-    val s = ms / 1000
+    val s = (ms + 500) / 1000 // redondeando, como en el PC
     val h = s / 3600
     val m = (s % 3600) / 60
     val sec = s % 60
@@ -196,7 +257,7 @@ fun fmtTime(ms: Long): String {
 }
 
 fun fmtTotal(ms: Long): String {
-    val min = ms / 60000
+    val min = (ms + 30_000) / 60_000
     val h = min / 60
     return if (h > 0) "$h h ${min % 60} min" else "$min min"
 }

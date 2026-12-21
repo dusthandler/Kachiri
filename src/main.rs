@@ -5,8 +5,20 @@
 mod i18n;
 mod app;
 mod sync;
+mod sync_ui;
+#[cfg(target_os = "linux")]
+mod mtp_linux;
+// En Windows, solo para probar el protocolo con un móvil de verdad.
+#[cfg(any(target_os = "linux", test))]
+mod mtp;
+#[cfg(windows)]
+mod mtp_windows;
+mod phone;
 mod audio;
+mod cast;
+mod cast_ui;
 mod library;
+mod localtime;
 mod media;
 mod opus;
 mod single;
@@ -162,6 +174,11 @@ enum Act {
     StarFilter(StarFilter),
     /// Cerrar lo abierto ahora (la lista temporal).
     ClearLoose,
+    /// Abrir la ventana de sincronizar con el móvil.
+    Sync,
+    /// Emitir a un altavoz, o volver a sonar aquí.
+    CastTo(cast::Speaker),
+    CastHere,
     /// Guardar lo abierto ahora como una playlist de verdad.
     SaveLoose,
     /// Cambiar entre español e inglés.
@@ -253,6 +270,14 @@ struct App {
     lib_needs_sort: Option<Instant>,
     show_lib_folders: bool,
     focus_search: bool,
+    /// Carpetas de la biblioteca que no estaban en el último repaso (discos sin conectar).
+    lib_offline: Vec<PathBuf>,
+    waker: Waker,
+    /// Móviles conectados por cable.
+    phones: phone::Phones,
+    sync_win: Option<sync_ui::SyncWindow>,
+    /// Altavoz al que se emite, si se emite.
+    cast: cast_ui::Casting,
 }
 
 impl App {
@@ -346,6 +371,11 @@ impl App {
             lib_needs_sort: None,
             show_lib_folders: false,
             focus_search: false,
+            lib_offline: Vec::new(),
+            phones: phone::Phones::watch(waker.clone()),
+            waker,
+            sync_win: None,
+            cast: Default::default(),
         };
 
         // Abierta con archivos ("Abrir con…", doble clic en un audio): lo primero es que suene.
@@ -592,7 +622,7 @@ impl App {
         self.sync_loose_name();
         self.lists_rev += 1;
         if self.now.map(|n| n.pl) == Some(LOOSE) {
-            self.audio.stop();
+            self.out_stop();
             self.token += 1;
             self.now = None;
             self.resume_pos = None;
@@ -683,7 +713,7 @@ impl App {
     }
 
     fn status(&self) -> (PlayState, f64, Option<f64>) {
-        let st = self.audio.status();
+        let st = self.out_status();
         if st.token == self.token && self.token != 0 {
             let dur = st.dur.or_else(|| self.now.and_then(|n| self.track(n)).and_then(|t| t.dur));
             (st.state, st.pos, dur)
@@ -710,6 +740,7 @@ impl App {
         let Some(p) = self.pl(pl) else { return };
         let Some(t) = p.tracks.iter().find(|t| t.id == track) else { return };
         let path = t.path.clone();
+        let song = cast_ui::media_of(t);
         let ctx = self.context_of(pl);
         if self.play_ctx != Some(ctx) {
             self.play_ctx = Some(ctx);
@@ -727,7 +758,7 @@ impl App {
         }
         self.token += 1;
         if load {
-            self.audio.load(path.clone(), start, true, self.token);
+            self.out_load(song, start, true);
         }
         self.now = Some(Now { pl, track });
         if self.history.last() != Some(&(pl, track)) {
@@ -844,8 +875,8 @@ impl App {
     fn toggle(&mut self) {
         let (state, _, _) = self.status();
         match state {
-            PlayState::Playing => self.audio.pause(),
-            PlayState::Paused => self.audio.play(),
+            PlayState::Playing => self.out_pause(),
+            PlayState::Paused => self.out_play(),
             PlayState::Stopped => {
                 if let Some(n) = self.now {
                     if self.track(n).is_some() {
@@ -920,7 +951,7 @@ impl App {
             Some((pl, id)) => self.play_track(pl, id, 0.0),
             None => {
                 // Fin de la lista: parar y dejar preparada la primera canción.
-                self.audio.stop();
+                self.out_stop();
                 self.token += 1;
                 self.resume_pos = None;
                 if let Some(&(pl, id)) = self.active_queue(now.pl).first() {
@@ -935,7 +966,7 @@ impl App {
         let (state, pos, _) = self.status();
         let Some(now) = self.now else { return };
         if state != PlayState::Stopped && pos > 3.0 {
-            self.audio.seek(0.0);
+            self.out_seek(0.0);
             return;
         }
         if self.cfg.shuffle && self.history.len() >= 2 {
@@ -1054,7 +1085,8 @@ impl App {
                 (a, r) => format!("{}, {}", new(a), gone(r)),
             });
         }
-        if let Some(f) = offline.first() {
+        self.lib_offline = offline;
+        if let Some(f) = self.lib_offline.first() {
             self.notify(tf!("No se encuentra «{}». Sus canciones se conservan por si es un disco sin conectar.", f.to_string_lossy()));
         }
         if let Some(m) = self.lib_rescan_pending.take() {
@@ -1388,7 +1420,7 @@ impl App {
             self.save_mix_cfg();
         }
         if self.now.map(|n| n.pl) == Some(uid) {
-            self.audio.stop();
+            self.out_stop();
             self.token += 1;
             self.now = None;
             self.resume_pos = None;
@@ -1590,19 +1622,28 @@ impl App {
                         self.resume_pos = Some(secs);
                     }
                 } else {
-                    self.audio.seek(secs);
+                    self.out_seek(secs);
                 }
             }
             Act::Volume(v) => {
-                self.cfg.volume = v.clamp(0.0, 1.0);
-                self.cfg.muted = false;
-                self.audio.set_volume(self.cfg.volume);
-                self.touch_cfg();
+                let v = v.clamp(0.0, 1.0);
+                if let Some(c) = self.casting() {
+                    c.set_volume(v);
+                } else {
+                    self.cfg.volume = v;
+                    self.cfg.muted = false;
+                    self.audio.set_volume(v);
+                    self.touch_cfg();
+                }
             }
             Act::ToggleMute => {
-                self.cfg.muted = !self.cfg.muted;
-                self.audio.set_volume(if self.cfg.muted { 0.0 } else { self.cfg.volume });
-                self.touch_cfg();
+                if let Some(c) = self.casting() {
+                    c.set_muted(!c.volume().muted);
+                } else {
+                    self.cfg.muted = !self.cfg.muted;
+                    self.audio.set_volume(if self.cfg.muted { 0.0 } else { self.cfg.volume });
+                    self.touch_cfg();
+                }
             }
             Act::ToggleShuffle => {
                 self.cfg.shuffle = !self.cfg.shuffle;
@@ -1760,6 +1801,9 @@ impl App {
                 }
             }
             Act::ClearLoose => self.clear_loose(),
+            Act::CastTo(s) => self.cast_to(s),
+            Act::CastHere => self.cast_end(true),
+            Act::Sync => self.open_sync(),
             Act::SaveLoose => self.save_loose(),
             Act::ToggleLang => {
                 i18n::set_english(!i18n::is_english());
@@ -1838,7 +1882,9 @@ impl App {
             }
         }
 
-        while let Ok(ev) = self.audio.events.try_recv() {
+        let mut evs = self.cast_tick();
+        evs.extend(self.audio.events.try_iter());
+        for ev in evs {
             match ev {
                 Event::Ended { token, pos } if token == self.token => {
                     // Si no sabíamos la duración, ahora sí.
@@ -1872,7 +1918,9 @@ impl App {
                         Some(n) => self.active_queue(n.pl).len(),
                         None => 0,
                     };
-                    if self.fail_streak < len.min(20) && !msg.starts_with("No hay salida") {
+                    // Sin salida de audio o con el altavoz sin acceso, las demás fallarían igual.
+                    let hopeless = msg.starts_with("No hay salida") || msg.starts_with("El altavoz no llega");
+                    if self.fail_streak < len.min(20) && !hopeless {
                         self.next(true);
                     } else {
                         self.fail_streak = 0;
@@ -2007,6 +2055,8 @@ impl App {
             }
         }
 
+        self.sync_tick();
+
         // Guardado automático.
         let dir = self.dir.clone();
         let mut err = None;
@@ -2097,6 +2147,7 @@ impl App {
         if self.rename.is_some()
             || self.confirm_delete.is_some()
             || self.show_lib_folders
+            || self.sync_win.is_some()
             || ctx.egui_wants_keyboard_input()
         {
             return;
@@ -2327,19 +2378,20 @@ impl App {
 
         // ---- volumen (derecha)
         let right_w = rect.right() - center.right() - 24.0;
-        if right_w > 70.0 {
-            let vol_w = (right_w - 40.0).min(110.0);
+        if right_w > 110.0 {
+            let vol_w = (right_w - 78.0).min(110.0);
             let vy = rect.center().y;
             let bar_r = Rect::from_min_size(pos2(rect.right() - 18.0 - vol_w, vy - 8.0), vec2(vol_w, 16.0));
             let icon_r = Rect::from_center_size(pos2(bar_r.left() - 20.0, vy), vec2(30.0, 30.0));
-            let vol = if self.cfg.muted { 0.0 } else { self.cfg.volume };
+            let (level, muted) = self.out_volume();
+            let vol = if muted { 0.0 } else { level };
             let vicon = if vol <= 0.0 {
                 Icon::Muted
             } else {
                 Icon::Volume(if vol < 0.34 { 0 } else if vol < 0.67 { 1 } else { 2 })
             };
             let mut child = ui.new_child(UiBuilder::new().max_rect(icon_r));
-            if icon_button(&mut child, 30.0, vicon, false, if self.cfg.muted { tr("Activar sonido") } else { tr("Silenciar") }).clicked() {
+            if icon_button(&mut child, 30.0, vicon, false, if muted { tr("Activar sonido") } else { tr("Silenciar") }).clicked() {
                 self.acts.push(Act::ToggleMute);
             }
             let mut child = ui.new_child(UiBuilder::new().max_rect(bar_r));
@@ -2354,6 +2406,7 @@ impl App {
                 }
             }
             resp.on_hover_text(tf!("Volumen {} %", format!("{:.0}", vol * 100.0)));
+            self.cast_button(ui, Rect::from_center_size(pos2(icon_r.left() - 18.0, vy), vec2(30.0, 30.0)), bar_r);
         }
 
         if state == PlayState::Playing {
@@ -2400,6 +2453,26 @@ impl App {
                     ui.add_space(10.0);
                 }
                 ui.spacing_mut().item_spacing.y = 2.0;
+                // Con un móvil conectado, su nombre: se ve de un vistazo que ya está listo.
+                let phones = self.phones.list();
+                let sync = match phones.as_slice() {
+                    [one] => tf!("Sincronizar con {}", one.name),
+                    _ => tr("Sincronizar con el móvil…").to_string(),
+                };
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
+                let c = match (resp.hovered(), phones.is_empty()) {
+                    (true, _) => TEXT,
+                    (false, false) => DIM,
+                    (false, true) => FAINT,
+                };
+                let icon_w = if phones.is_empty() { 0.0 } else { 18.0 };
+                if icon_w > 0.0 {
+                    paint_icon(ui.painter(), Rect::from_center_size(pos2(r.left() + 6.0, r.center().y), vec2(13.0, 13.0)), Icon::Phone, ACCENT);
+                }
+                text_at(ui, pos2(r.left() + icon_w, r.center().y), Align2::LEFT_CENTER, &sync, font(12.5), c, r.width() - icon_w);
+                if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                    self.acts.push(Act::Sync);
+                }
                 // El último cambia el idioma: se muestra el nombre del otro, en su propio idioma.
                 let other_lang = if i18n::is_english() { "Español" } else { "English" };
                 for (label, act) in [(tr("Importar playlist…"), 0), (tr("Abrir carpeta de playlists"), 1), (other_lang, 2)] {
@@ -2482,10 +2555,13 @@ impl App {
                     ui.close();
                 }
             });
-            ui.horizontal(|ui| {
-                ui.add_space(12.0);
-                ui.label(egui::RichText::new(tr("Temporal: se quita al cerrar")).size(11.5).color(FAINT));
-            });
+            // En una ventana muy baja, ese sitio lo necesitan las playlists.
+            if ui.available_height() > 260.0 {
+                ui.horizontal(|ui| {
+                    ui.add_space(12.0);
+                    ui.label(egui::RichText::new(tr("Temporal: se quita al cerrar")).size(11.5).color(FAINT));
+                });
+            }
             ui.add_space(14.0);
         }
 
@@ -2549,7 +2625,7 @@ impl App {
         });
         ui.add_space(4.0);
 
-        egui::ScrollArea::vertical().id_salt("side_scroll").auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("side_scroll").auto_shrink([false, false]).min_scrolled_height(0.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let rows: Vec<(u64, String, usize)> = self.playlists.iter().map(|p| (p.uid, p.name.clone(), p.tracks.len())).collect();
             if rows.is_empty() {
@@ -3355,7 +3431,7 @@ egui::RichText::new(tr("Para oír un audio suelto sin añadirlo a tu música, á
         // Confirmar borrado
         if let Some(uid) = self.confirm_delete {
             let name = self.pl(uid).map(|p| p.name.clone()).unwrap_or_default();
-            let resp = egui::Modal::new(Id::unique("confirm_delete")).show(ctx, |ui| {
+            let resp = egui::Modal::new(Id::unique("confirm_delete")).frame(modal_frame(ctx)).show(ctx, |ui| {
                 ui.set_width(340.0);
                 ui.label(egui::RichText::new(tf!("¿Eliminar «{}»?", name)).font(font_strong(16.0)).color(TEXT));
                 ui.add_space(4.0);
@@ -3379,7 +3455,7 @@ egui::RichText::new(tr("Para oír un audio suelto sin añadirlo a tu música, á
         if self.show_lib_folders {
             let folders = self.cfg.lib_folders.clone();
             let scanning = self.lib_scanning;
-            let resp = egui::Modal::new(Id::unique("lib_folders")).show(ctx, |ui| {
+            let resp = egui::Modal::new(Id::unique("lib_folders")).frame(modal_frame(ctx)).show(ctx, |ui| {
                 ui.set_width(460.0);
                 ui.label(egui::RichText::new(tr("De dónde sale Toda la música")).font(font_strong(17.0)).color(TEXT));
                 ui.add_space(2.0);
@@ -3451,6 +3527,8 @@ egui::RichText::new(tr("Para oír un audio suelto sin añadirlo a tu música, á
                 self.show_lib_folders = false;
             }
         }
+
+        self.sync_overlay(ctx);
 
         // Avisos breves
         if let Some((msg, t)) = &self.toast {
@@ -3567,7 +3645,7 @@ impl eframe::App for App {
         // Lo que se recuerda para la próxima vez es la canción de la biblioteca o de una playlist;
         // si lo último fue un archivo suelto (o ya no hay nada puesto), se conserva lo apuntado.
         if self.now.is_some_and(|n| n.pl != LOOSE) {
-            let st = self.audio.status();
+            let st = self.out_status();
             self.cfg.last_pos = if st.token == self.token && self.token != 0 && st.state != PlayState::Stopped {
                 st.pos
             } else {
@@ -3581,6 +3659,7 @@ impl eframe::App for App {
             self.save_library();
         }
         self.cfg.save(&self.cfg_path);
+        self.cast_finish();
     }
 }
 

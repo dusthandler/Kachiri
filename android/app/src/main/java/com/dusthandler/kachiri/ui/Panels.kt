@@ -140,7 +140,7 @@ private fun SourceRow(id: String, name: String, count: Int, onPick: (String) -> 
             .height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (led) Led(id in Store.mix, onClick = { Store.toggleMix(id); Playback.queueChanged() }) else Spacer(Modifier.width(40.dp))
+        if (led) Led(id in Store.mix, name, onClick = { Store.toggleMix(id); Playback.queueChanged() }) else Spacer(Modifier.width(40.dp))
         KText(name, Modifier.weight(1f), color = if (sel) K.text else K.dim, size = 15)
         Text(count.toString(), color = K.faint, fontSize = 12.sp)
     }
@@ -154,7 +154,7 @@ fun TrackSheet(r: Row, onDismiss: () -> Unit, onDialog: (Dlg) -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val t = r.track
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = K.panel) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
             KText(r.title, size = 17)
             val sub = listOf(r.artist, r.album).filter { it.isNotEmpty() }.joinToString(" · ")
             if (sub.isNotEmpty()) DimText(sub)
@@ -328,6 +328,3 @@ private fun FoldersDialog(onClose: () -> Unit) {
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
     )
 }
-
-@Suppress("unused")
-private fun Track.debug() = "$title — $artist"

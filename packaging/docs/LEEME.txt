@@ -77,6 +77,26 @@ Teclas multimedia
 - Las teclas de reproducir/pausa, siguiente y anterior del teclado y los botones de los
   auriculares manejan Kachiri, también minimizada. El sistema muestra qué está sonando.
 
+Sincronizar con el móvil (Kachiri para Android)
+- Conecta el móvil con un cable USB, desbloquéalo y, en su notificación de USB, elige
+  "Transferencia de archivos". La primera vez, abre Kachiri en el móvil.
+- Pulsa "Sincronizar con..." (abajo a la izquierda) y elige:
+    Del PC al móvil: el móvil queda igual que este equipo.
+    Del móvil al PC: trae lo nuevo, cambiado o borrado en el móvil.
+    Lo más reciente de cada lado: cada cambio pasa al otro lado.
+- Siempre ves antes lo que se va a hacer. Pasan las canciones, las playlists y las estrellas.
+- En el PC no se borra nunca nada: lo que sobra o se sustituye va a la Papelera.
+- Se puede parar o desenchufar a mitad: lo ya copiado se queda y la próxima vez sigue por ahí.
+- No hace falta internet, ni cuentas, ni instalar nada más.
+
+Emitir a un altavoz o una tele (Google Cast)
+- Pulsa el botón que hay junto al volumen y elige el altavoz. Tiene que estar en la misma red
+  que este equipo. Lo que suena sigue por donde iba, y el volumen pasa a ser el del altavoz.
+- Para volver, pulsa otra vez y elige "Este equipo".
+- El altavoz coge la música de este equipo: si cierras Kachiri, se calla.
+- La primera vez Windows pregunta si permites que Kachiri use la red: pulsa Permitir. En Linux,
+  si tienes un cortafuegos, puede que tengas que permitirlo tú.
+
 Playlists
 - Arrastra archivos o carpetas a la ventana, o usa los botones "Carpeta" y "Archivos".
 - Arrastra canciones encima de otra playlist de la izquierda para copiarlas allí.

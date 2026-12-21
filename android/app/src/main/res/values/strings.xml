@@ -64,6 +64,10 @@
     <string name="sync_body">With Kachiri for Windows or Linux you can copy your music, playlists and ratings to this phone, and back.\n\n1. Connect the phone to the computer with a USB cable.\n2. In the phone\'s USB notification, choose «File transfer».\n3. In Kachiri on the computer, press «Sync with phone» and choose how: from the computer to the phone, from the phone to the computer, or the most recent changes on each side.\n\nThe music is copied to the Music/Kachiri folder on the phone.</string>
     <string name="about_body">A light music player for the music you keep on your own devices, by DustHandler. Free and open source (MIT licence).\n\nCasts to speakers and displays with Google Cast. Built with Jetpack Media3 and Compose (Apache 2.0).</string>
     <string name="source_code">Source code</string>
+    <string name="rating">Rating</string>
+    <string name="filter_stars">Filter by rating</string>
+    <string name="remove_filter">Remove filter</string>
+    <string name="in_the_mix">%1$s in the mix</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
@@ -73,6 +77,10 @@
     <plurals name="songs">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="stars">
+        <item quantity="one">%d star</item>
+        <item quantity="other">%d stars</item>
     </plurals>
     <plurals name="added_to">
         <item quantity="one">%1$d song added to «%2$s»</item>

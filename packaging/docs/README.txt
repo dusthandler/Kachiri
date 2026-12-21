@@ -58,6 +58,26 @@ Opening a single audio file ("Open with")
   under "Open now" with the file's name. It is temporary: it goes away when you quit Kachiri,
   unless you "Save as playlist". If Kachiri is already open, the file plays in that window.
 
+Syncing with your phone (Kachiri for Android)
+- Connect the phone with a USB cable, unlock it and, in its USB notification, choose
+  "File transfer". The first time, open Kachiri on the phone.
+- Press "Sync with..." (bottom left) and choose:
+    From PC to phone: the phone ends up the same as this computer.
+    From phone to PC: brings what is new, changed or deleted on the phone.
+    Latest from each side: every change goes to the other side.
+- You always see first what is going to be done. Songs, playlists and stars are synced.
+- Nothing is ever deleted from the computer: what is left over or replaced goes to the trash.
+- You can stop or unplug halfway: what was copied stays, and next time it goes on from there.
+- No internet, no accounts and nothing else to install.
+
+Casting to a speaker or TV (Google Cast)
+- Press the button next to the volume and choose the speaker. It has to be on the same network
+  as this computer. The song goes on from where it was, and the volume becomes the speaker's.
+- To come back, press it again and choose "This computer".
+- The speaker takes the music from this computer: if you close Kachiri, it stops.
+- The first time, Windows asks whether Kachiri may use the network: press Allow. On Linux, if you
+  have a firewall, you may need to allow it yourself.
+
 Media keys
 - Play/pause, next and previous keys, and headset buttons, control Kachiri even when minimized.
 

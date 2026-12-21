@@ -165,6 +165,9 @@ Description: $DESC_EN
  as plain .m3u8 files. It starts instantly, opens single audio files without
  loading the library, and answers to the keyboard's media keys.
  .
+ It also syncs songs, playlists and ratings with $NAME for Android over a USB
+ cable, and casts to speakers and TVs with Google Cast.
+ .
  Formats: MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC, ALAC and AIFF.
 CTL
 find "$D" -type d -exec chmod 755 {} +

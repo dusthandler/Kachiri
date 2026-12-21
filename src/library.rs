@@ -223,6 +223,10 @@ impl Dirs {
     pub fn library_cache(&self) -> PathBuf {
         self.cache.join("library.m3u8")
     }
+    /// Cómo quedó la última sincronización con cada móvil.
+    pub fn devices(&self) -> PathBuf {
+        self.data.join("devices")
+    }
     pub fn audio_log(&self) -> PathBuf {
         self.state.join("audio.log")
     }
@@ -629,6 +633,13 @@ impl Ratings {
         Ratings { map, file, rev: 0 }
     }
 
+    /// Vuelve a leer el archivo (después de sincronizar con el móvil).
+    pub fn reload(&mut self) {
+        let rev = self.rev + 1;
+        *self = Self::load(std::mem::take(&mut self.file));
+        self.rev = rev;
+    }
+
     /// Sustituye todas las puntuaciones (al sincronizar con el móvil).
     pub fn replace_all(&mut self, rows: Vec<(PathBuf, Rated)>) {
         self.map = rows.into_iter().collect();
@@ -803,6 +814,8 @@ pub struct Config {
     pub lib_stars: StarFilter,
     /// Listas con el LED encendido (por nombre; la biblioteca con su clave).
     pub mix: Vec<String>,
+    /// Último modo elegido al sincronizar con el móvil.
+    pub sync_mode: String,
 }
 
 impl Default for Config {
@@ -827,6 +840,7 @@ impl Default for Config {
             lib_stars: StarFilter::Any,
             lib_tags: Vec::new(),
             mix: Vec::new(),
+            sync_mode: String::new(),
         }
     }
 }
@@ -872,6 +886,7 @@ impl Config {
                 "lib_desc" => c.lib_desc = v == "1",
                 "lib_stars" => c.lib_stars = StarFilter::decode(v),
                 "lib_tag" => c.lib_tags.extend(FilterTag::decode(v)),
+                "sync_mode" => c.sync_mode = v.to_string(),
                 "mix" if !v.is_empty() => c.mix.push(v.to_string()),
                 _ => {}
             }
@@ -925,6 +940,9 @@ impl Config {
         }
         for m in &self.mix {
             s.push_str(&format!("mix={m}\n"));
+        }
+        if !self.sync_mode.is_empty() {
+            s.push_str(&format!("sync_mode={}\n", self.sync_mode));
         }
         let _ = write_atomic(path, s.as_bytes());
     }

@@ -234,6 +234,12 @@ pub enum Icon {
     Close,
     Folder,
     Star,
+    Phone,
+    Sync,
+    Right,
+    Down,
+    Cast,
+    Check,
 }
 
 fn tri(p: &egui::Painter, pts: [Pos2; 3], c: Color32) {
@@ -352,6 +358,52 @@ pub fn paint_icon(p: &egui::Painter, rect: Rect, icon: Icon, c: Color32) {
             p.line_segment([ctr + vec2(-d, d), ctr + vec2(d, -d)], st);
         }
         Icon::Star => star(p, ctr, s * 0.5, c),
+        Icon::Phone => {
+            let st = Stroke::new(sw, c);
+            let r = Rect::from_center_size(ctr, vec2(s * 0.56, s * 0.94));
+            p.rect_stroke(r, CornerRadius::same(2), st, egui::StrokeKind::Middle);
+            p.line_segment([pos2(ctr.x - s * 0.09, r.bottom() - s * 0.16), pos2(ctr.x + s * 0.09, r.bottom() - s * 0.16)], st);
+        }
+        // Dos flechas, una en cada sentido.
+        Icon::Sync => {
+            let st = Stroke::new(sw, c);
+            for (dy, dir) in [(-s * 0.2, 1.0), (s * 0.2, -1.0)] {
+                let tip = ctr + vec2(dir * s * 0.46, dy);
+                p.line_segment([ctr + vec2(-dir * s * 0.42, dy), tip - vec2(dir * s * 0.16, 0.0)], st);
+                arrow_head(p, tip, vec2(dir, 0.0), s * 0.26, c);
+            }
+        }
+        // Una pantalla con ondas en la esquina: el dibujo de siempre para emitir.
+        Icon::Cast => {
+            let st = Stroke::new(sw, c);
+            let s = s * 0.84;
+            let (l, r, t, b) = (ctr.x - s * 0.46, ctr.x + s * 0.46, ctr.y - s * 0.36, ctr.y + s * 0.38);
+            p.add(Shape::line(vec![pos2(l, t + s * 0.2), pos2(l, t), pos2(r, t), pos2(r, b), pos2(ctr.x + s * 0.14, b)], st));
+            let corner = pos2(l, b);
+            for rad in [s * 0.2, s * 0.42] {
+                let arc = (0..=10).map(|i| {
+                    let a = std::f32::consts::FRAC_PI_2 * i as f32 / 10.0;
+                    corner + vec2(a.sin() * rad, -a.cos() * rad)
+                });
+                p.add(Shape::line(arc.collect(), st));
+            }
+            p.circle_filled(corner + vec2(sw * 0.4, -sw * 0.4), sw * 0.85, c);
+        }
+        Icon::Check => {
+            let st = Stroke::new(sw, c);
+            p.add(Shape::line(vec![ctr + vec2(-s * 0.32, s * 0.02), ctr + vec2(-s * 0.08, s * 0.26), ctr + vec2(s * 0.34, -s * 0.24)], st));
+        }
+        Icon::Right | Icon::Down => {
+            let st = Stroke::new(sw, c);
+            let (a, b) = (s * 0.14, s * 0.28);
+            let pts = if icon == Icon::Right {
+                [vec2(-a, -b), vec2(a, 0.0), vec2(-a, b)]
+            } else {
+                [vec2(-b, -a), vec2(0.0, a), vec2(b, -a)]
+            };
+            p.line_segment([ctr + pts[0], ctr + pts[1]], st);
+            p.line_segment([ctr + pts[1], ctr + pts[2]], st);
+        }
         Icon::Folder => {
             let st = Stroke::new(sw, c);
             let r = Rect::from_center_size(ctr + vec2(0.0, s * 0.04), vec2(s * 0.72, s * 0.5));
@@ -394,6 +446,11 @@ pub fn icon_button(ui: &mut Ui, size: f32, icon: Icon, active: bool, tip: &str) 
         ui.painter().circle_filled(pos2(rect.center().x, rect.bottom() + 2.0), 1.8, ACCENT);
     }
     resp.on_hover_text(tip)
+}
+
+/// Marco de las ventanas que piden algo (con aire alrededor).
+pub fn modal_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(20))
 }
 
 /// Botón con icono + texto, discreto. Sin texto queda como un botón redondo.

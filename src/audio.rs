@@ -38,6 +38,32 @@ pub struct Status {
     running: bool,
 }
 
+impl Status {
+    /// Un estado medido ahora mismo.
+    pub fn at(token: u64, state: PlayState, pos: f64, dur: Option<f64>, running: bool) -> Status {
+        Status { token, state, pos, dur, at: Instant::now(), running }
+    }
+
+    /// Avanza de verdad (ni cargando, ni en pausa).
+    #[cfg(test)]
+    pub fn running(&self) -> bool {
+        self.running
+    }
+
+    /// El mismo estado, con la posición calculada para este instante.
+    pub fn now(&self) -> Status {
+        let mut s = self.clone();
+        if s.running {
+            s.pos += s.at.elapsed().as_secs_f64();
+            if let Some(d) = s.dur {
+                s.pos = s.pos.min(d);
+            }
+            s.at = Instant::now();
+        }
+        s
+    }
+}
+
 pub enum Event {
     Ended {
         token: u64,
@@ -86,14 +112,7 @@ impl Audio {
     pub fn spawn(waker: crate::wake::Waker, volume: f32, log: Option<PathBuf>) -> Self {
         let (tx, rx) = mpsc::channel();
         let (ev_tx, ev_rx) = mpsc::channel();
-        let status = Arc::new(Mutex::new(Status {
-            token: 0,
-            state: PlayState::Stopped,
-            pos: 0.0,
-            dur: None,
-            at: Instant::now(),
-            running: false,
-        }));
+        let status = Arc::new(Mutex::new(Status::at(0, PlayState::Stopped, 0.0, None, false)));
         let engine = Engine {
             self_tx: tx.clone(),
             events: ev_tx,
@@ -156,14 +175,7 @@ impl Audio {
     }
     /// Estado actual, con la posición calculada para este instante.
     pub fn status(&self) -> Status {
-        let mut s = self.status.lock().unwrap().clone();
-        if s.running {
-            s.pos += s.at.elapsed().as_secs_f64();
-            if let Some(d) = s.dur {
-                s.pos = s.pos.min(d);
-            }
-        }
-        s
+        self.status.lock().unwrap().now()
     }
 }
 

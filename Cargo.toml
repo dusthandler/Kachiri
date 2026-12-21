@@ -1,6 +1,6 @@
 [package]
 name = "kachiri"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "A light, fast music player for your own files"
 license = "MIT"
@@ -38,15 +38,37 @@ opusic-sys = "0.7.9"
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
 raw-window-handle = "0.6"
 sys-locale = "0.3.2"
+# Emitir a altavoces con Google Cast: conexión cifrada con el altavoz, sus mensajes y las redes del equipo.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = "1"
+if-addrs = "0.15"
 
-# Avisos de Windows al cambiar la salida de audio. Es la misma versión que ya trae cpal: no añade peso.
+# Avisos de Windows al cambiar la salida de audio, la Papelera y el móvil por cable (WPD). Es la misma
+# versión que ya trae cpal: no añade peso.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_UI_Shell"] }
+windows = { version = "0.62", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_PortableDevices",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Power",
+    "Win32_System_Time",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
 windows-core = "0.62"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal = { version = "0.18.2", features = ["pipewire"] }
 winit = { version = "0.30.13", default-features = false, features = ["x11"] }
+# El móvil por cable (usbfs y los avisos del kernel). Ya venía con cpal.
+libc = "0.2"
+# Pedir al escritorio que no se duerma mientras se emite. Ya venía con souvlaki.
+zbus = { version = "5", default-features = false }
 
 [profile.release]
 opt-level = 3
