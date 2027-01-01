@@ -1,0 +1,34 @@
+Kachiri plays the music you keep on your computer. It is light, starts at once and has no ads, no account and nothing to buy.
+
+Choose your music folder and you can search, sort and rate everything in it. Kachiri never moves, renames or changes your songs on its own.
+
+FIND ANYTHING
+• Search by title, artist, album or file name. Pin a search and add another: they add up.
+• Filter by artist, album or stars, and sort however you like.
+
+STARS
+Rate songs from 1 to 5 and listen only to the best ones.
+
+MIX
+Turn on the LED of each list you want to hear together. The next song comes out of that mix.
+
+OPEN SINGLE SONGS
+Open an audio file from File Explorer and it plays at once, without waiting for the library and without being added to it.
+
+TAKE OUT WHAT YOU DON'T WANT
+Right-click a song to remove it from the library, with the file staying where it is, or to send it to the Recycle Bin.
+
+CAST TO YOUR SPEAKERS
+Send the music to speakers and TVs with Google Cast.
+
+YOUR MUSIC ON YOUR PHONE, BY CABLE
+Connect your Android phone with a USB cable and sync songs, playlists and stars with Kachiri for Android, which is now in testing on Google Play. You always see what is going to happen before anything is copied. No cloud, no internet.
+
+YOUR FILES ARE YOURS
+Playlists are plain .m3u8 files that any other player can read.
+
+It also answers to the media keys of the keyboard and to headset buttons.
+
+Formats: MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC, ALAC and AIFF.
+
+In English and Spanish. Free software under the MIT license: github.com/dusthandler/Kachiri

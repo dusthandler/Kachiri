@@ -1,0 +1,34 @@
+Kachiri reproduce la música que guardas en tu ordenador. Es ligero, arranca al momento y no tiene anuncios, ni cuenta, ni nada que comprar.
+
+Elige tu carpeta de música y ya puedes buscar, ordenar y puntuar todo lo que hay dentro. Kachiri nunca mueve, renombra ni cambia tus canciones por su cuenta.
+
+ENCUENTRA LO QUE SEA
+• Busca por título, artista, álbum o nombre de archivo. Fija una búsqueda y añade otra: se suman.
+• Filtra por artista, álbum o estrellas, y ordena como quieras.
+
+ESTRELLAS
+Puntúa las canciones de 1 a 5 y escucha solo las mejores.
+
+MEZCLA
+Enciende el LED de las listas que quieras oír juntas. La siguiente canción sale de esa mezcla.
+
+ABRE CANCIONES SUELTAS
+Abre un audio desde el Explorador y suena al momento, sin esperar a la biblioteca ni añadirse a ella.
+
+QUITA LO QUE NO QUIERAS
+Con el clic derecho quitas una canción de la biblioteca, y el archivo se queda donde está, o la mandas a la papelera.
+
+EMITE A TUS ALTAVOCES
+Manda la música a altavoces y teles con Google Cast.
+
+LLÉVATELA EN EL MÓVIL, POR CABLE
+Conecta tu Android con un cable USB y sincroniza canciones, playlists y estrellas con Kachiri para Android, que ahora mismo está en pruebas en Google Play. Siempre ves lo que se va a hacer antes de copiar nada. Sin nube y sin internet.
+
+TUS ARCHIVOS SON TUYOS
+Las playlists son archivos .m3u8 normales, que abre cualquier otro reproductor.
+
+También responde a las teclas multimedia del teclado y a los botones de los auriculares.
+
+Formatos: MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC, ALAC y AIFF.
+
+En español y en inglés. Software libre con licencia MIT: github.com/dusthandler/Kachiri

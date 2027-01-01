@@ -1,6 +1,6 @@
 # Kachiri: privacy policy
 
-*Last updated: 21 December 2026. En español, más abajo.*
+*Last updated: 1 January 2027. En español, más abajo.*
 
 Kachiri is a music player for the music you keep on your own devices. It is made by Dust Handler,
 and its source code is public: <https://github.com/dusthandler/Kachiri>.
@@ -41,10 +41,17 @@ It sends no data to anyone. It only uses the network when you open the speaker l
 only inside your own network: it looks for Google Cast devices and gives them the song they are
 playing. It does not use Google's library.
 
+## App stores
+
+If you install Kachiri from Google Play or the Microsoft Store, the store handles the download under
+its own privacy policy. It shows us overall figures, such as installs by country or how often the app
+crashes, but not who you are or what you listen to.
+
 ## Deleting your data
 
-Everything is on your device: uninstalling the app deletes its settings, and on Android also its
-playlists and ratings. Your music files are never deleted by uninstalling.
+Everything is on your device: uninstalling the app deletes its settings, and on Android and in the
+Microsoft Store version also its playlists and ratings. Your music files are never deleted by
+uninstalling.
 
 ## Children
 
@@ -59,7 +66,7 @@ Any change to this policy will be published on this page, with its date. Questio
 
 # Kachiri: política de privacidad
 
-*Última actualización: 21 de diciembre de 2026.*
+*Última actualización: 1 de enero de 2027.*
 
 Kachiri es un reproductor para la música que guardas en tus dispositivos. Lo hace Dust Handler y su
 código es público: <https://github.com/dusthandler/Kachiri>.
@@ -101,10 +108,17 @@ No envía datos a nadie. Solo usa la red cuando abres la lista de altavoces o em
 tu propia red: busca aparatos con Google Cast y les da la canción que están reproduciendo. No usa la
 biblioteca de Google.
 
+## Tiendas de apps
+
+Si instalas Kachiri desde Google Play o la Microsoft Store, la tienda se encarga de la descarga según
+su propia política de privacidad. A nosotros nos enseña cifras generales, como las instalaciones por
+país o los fallos de la app, pero no quién eres ni qué escuchas.
+
 ## Borrar tus datos
 
-Todo está en tu dispositivo: al desinstalar la app se borran sus ajustes y, en Android, también las
-playlists y las estrellas. Desinstalar nunca borra tus archivos de música.
+Todo está en tu dispositivo: al desinstalar la app se borran sus ajustes y, en Android y en la
+versión de la Microsoft Store, también las playlists y las estrellas. Desinstalar nunca borra tus
+archivos de música.
 
 ## Menores
 
