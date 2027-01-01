@@ -240,6 +240,7 @@ pub enum Icon {
     Down,
     Cast,
     Check,
+    Trash,
 }
 
 fn tri(p: &egui::Painter, pts: [Pos2; 3], c: Color32) {
@@ -404,6 +405,29 @@ pub fn paint_icon(p: &egui::Painter, rect: Rect, icon: Icon, c: Color32) {
             p.line_segment([ctr + pts[0], ctr + pts[1]], st);
             p.line_segment([ctr + pts[1], ctr + pts[2]], st);
         }
+        Icon::Trash => {
+            let st = Stroke::new(sw, c);
+            let lid = ctr.y - s * 0.28;
+            p.line_segment([pos2(ctr.x - s * 0.36, lid), pos2(ctr.x + s * 0.36, lid)], st);
+            p.add(Shape::line(
+                vec![
+                    pos2(ctr.x - s * 0.13, lid),
+                    pos2(ctr.x - s * 0.13, lid - s * 0.13),
+                    pos2(ctr.x + s * 0.13, lid - s * 0.13),
+                    pos2(ctr.x + s * 0.13, lid),
+                ],
+                st,
+            ));
+            p.add(Shape::line(
+                vec![
+                    pos2(ctr.x - s * 0.27, lid),
+                    pos2(ctr.x - s * 0.21, ctr.y + s * 0.42),
+                    pos2(ctr.x + s * 0.21, ctr.y + s * 0.42),
+                    pos2(ctr.x + s * 0.27, lid),
+                ],
+                st,
+            ));
+        }
         Icon::Folder => {
             let st = Stroke::new(sw, c);
             let r = Rect::from_center_size(ctr + vec2(0.0, s * 0.04), vec2(s * 0.72, s * 0.5));
@@ -474,6 +498,26 @@ pub fn pill_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
         ui.painter().galley(pos2(rect.left() + 30.0, rect.center().y - g.size().y / 2.0), g, TEXT);
     }
     resp
+}
+
+/// Una de las opciones de una ventana que pregunta: icono, nombre y qué pasa si la eliges. Toda la
+/// fila se pulsa. Devuelve si se ha pulsado.
+pub fn option_row(ui: &mut Ui, icon: Icon, name: &str, help: &str, color: Color32) -> bool {
+    let w = ui.available_width();
+    let help_g = ui.painter().layout(help.to_owned(), font(12.5), DIM, w - 60.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 40.0 + help_g.size().y), Sense::click());
+    let bg = if resp.is_pointer_button_down_on() {
+        Color32::from_gray(0x3c)
+    } else if resp.hovered() {
+        Color32::from_gray(0x32)
+    } else {
+        Color32::from_gray(0x25)
+    };
+    ui.painter().rect_filled(r, CornerRadius::same(8), bg);
+    paint_icon(ui.painter(), Rect::from_center_size(pos2(r.left() + 24.0, r.top() + 20.0), vec2(16.0, 16.0)), icon, color);
+    ui.painter().text(pos2(r.left() + 46.0, r.top() + 19.0), Align2::LEFT_CENTER, name, font(14.0), color);
+    ui.painter().galley(pos2(r.left() + 46.0, r.top() + 30.0), help_g, DIM);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 /// Barra fina tipo "progreso" que se puede arrastrar. Devuelve (respuesta, fracción si se está tocando).

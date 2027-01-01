@@ -78,6 +78,8 @@ enum Bg {
     Loose(Vec<PathBuf>),
     /// Playlists y biblioteca leídas del disco (cuando se cargan en segundo plano).
     Loaded(Box<Loaded>),
+    /// Canciones que se han mandado a la Papelera, y las que no se ha podido (con el motivo).
+    Trashed { gone: Vec<PathBuf>, failed: Vec<(PathBuf, String)> },
 }
 
 /// Si lo que se abre como archivo suelto empieza a sonar.
@@ -155,6 +157,14 @@ enum Act {
     OpenDataFolder,
     Reveal(PathBuf),
     RemoveSelected,
+    /// Preguntar cómo quitar de "Toda la música" las canciones seleccionadas.
+    AskRemove,
+    /// Quitar canciones de "Toda la música" sin tocar sus archivos.
+    Hide(Vec<PathBuf>),
+    /// Volver a poner en "Toda la música" una canción quitada.
+    Unhide(PathBuf),
+    /// Mandar canciones a la Papelera.
+    Trash(Vec<PathBuf>),
     MoveSelected(usize),
     CopyTo { from: u64, ids: Vec<u64>, to: u64 },
     GotoNow,
@@ -210,6 +220,8 @@ struct App {
     anchor: Option<usize>,
     rename: Option<Rename>,
     confirm_delete: Option<u64>,
+    /// Canciones de la biblioteca que se ha pedido quitar (ruta y título), a la espera de elegir cómo.
+    confirm_remove: Option<Vec<(PathBuf, String)>>,
     seek_preview: Option<f32>,
     history: Vec<(u64, u64)>,
     /// Archivos ya sonados en esta vuelta de aleatorio.
@@ -327,6 +339,7 @@ impl App {
             anchor: None,
             rename: None,
             confirm_delete: None,
+            confirm_remove: None,
             seek_preview: None,
             history: Vec::new(),
             shuffle_played: HashSet::new(),
@@ -1037,9 +1050,30 @@ impl App {
 
     fn merge_library(&mut self, files: Vec<(PathBuf, u64)>, offline: Vec<PathBuf>, manual: bool) {
         self.lib_scanning = false;
+        let mut files = files;
+        // Las canciones quitadas a mano no vuelven a salir. De la lista de quitadas se van las que ya
+        // no existen (salvo que su disco no esté conectado).
+        if !self.cfg.lib_hidden.is_empty() {
+            let there: HashSet<&PathBuf> = files.iter().map(|(p, _)| p).collect();
+            let keep: Vec<PathBuf> = self
+                .cfg
+                .lib_hidden
+                .iter()
+                .filter(|h| there.contains(h) || offline.iter().any(|f| h.starts_with(f)))
+                .cloned()
+                .collect();
+            if keep.len() != self.cfg.lib_hidden.len() {
+                self.cfg.lib_hidden = keep;
+                self.touch_cfg();
+            }
+        }
+        let hidden: HashSet<PathBuf> = self.cfg.lib_hidden.iter().cloned().collect();
+        files.retain(|(p, _)| !hidden.contains(p));
         let found: HashMap<PathBuf, u64> = files.iter().cloned().collect();
         let before = self.library.tracks.len();
-        self.library.tracks.retain(|t| found.contains_key(&t.path) || offline.iter().any(|f| t.path.starts_with(f)));
+        self.library
+            .tracks
+            .retain(|t| !hidden.contains(&t.path) && (found.contains_key(&t.path) || offline.iter().any(|f| t.path.starts_with(f))));
         let removed = before - self.library.tracks.len();
         // Archivos que han cambiado desde la última vez (etiquetas editadas con otro programa): volver a leerlos.
         let mut jobs = Vec::new();
@@ -1226,6 +1260,10 @@ impl App {
             if !p.is_dir() && first_file.is_none() {
                 first_file = Some(p.clone());
             }
+            // Añadir otra vez una canción que quitaste (o la carpeta donde está) la vuelve a poner.
+            let before = self.cfg.lib_hidden.len();
+            self.cfg.lib_hidden.retain(|h| !h.starts_with(&p));
+            added |= self.cfg.lib_hidden.len() != before;
             if self.cfg.lib_folders.iter().any(|f| p.starts_with(f)) {
                 continue; // ya está, o está dentro de una carpeta que ya está
             }
@@ -1450,6 +1488,145 @@ impl App {
             if self.loose.tracks.is_empty() {
                 self.clear_loose();
             }
+        }
+    }
+
+    /// Si suena (o está en pausa) una de estas canciones, pasa a la siguiente que no lo sea.
+    fn skip_songs(&mut self, leaving: &HashSet<PathBuf>) {
+        let Some(now) = self.now else { return };
+        if !self.path_of(now.pl, now.track).is_some_and(|p| leaving.contains(&p)) {
+            return;
+        }
+        let playing = self.status().0 == PlayState::Playing;
+        let q = self.active_queue(now.pl);
+        let at = self.position_in(&q, now);
+        let left: Vec<usize> = {
+            let paths = self.queue_paths(&q);
+            (0..q.len()).filter(|&i| paths[i].is_some_and(|p| !leaving.contains(p))).collect()
+        };
+        let next = if left.is_empty() {
+            None
+        } else if self.cfg.shuffle {
+            Some(q[left[self.rand(left.len())]])
+        } else {
+            left.iter().find(|&&i| at.is_none_or(|a| i > a)).or(left.first()).map(|&i| q[i])
+        };
+        match next {
+            Some((pl, id)) if playing => self.play_track(pl, id, 0.0),
+            _ => {
+                self.out_stop();
+                self.token += 1;
+                self.resume_pos = None;
+                self.now = next.map(|(pl, track)| Now { pl, track });
+            }
+        }
+    }
+
+    /// Pregunta cómo quitar las canciones seleccionadas de "Toda la música".
+    fn ask_remove(&mut self) {
+        let songs: Vec<(PathBuf, String)> = self
+            .library
+            .tracks
+            .iter()
+            .filter(|t| self.selection.contains(&t.id))
+            .map(|t| (t.path.clone(), t.title.clone()))
+            .collect();
+        if !songs.is_empty() {
+            self.confirm_remove = Some(songs);
+        }
+    }
+
+    /// Quita canciones de "Toda la música". Sus archivos y las playlists se quedan como están.
+    fn hide_songs(&mut self, paths: Vec<PathBuf>) {
+        let set: HashSet<PathBuf> = paths.into_iter().collect();
+        if self.now.is_some_and(|n| n.pl == LIB) {
+            self.skip_songs(&set);
+        }
+        let n = self.library.tracks.iter().filter(|t| set.contains(&t.path)).count();
+        // Una canción añadida suelta deja de formar parte de la biblioteca sin más. De las que
+        // vienen de una carpeta hay que acordarse, o volverían al repasarla.
+        let single: HashSet<PathBuf> = self.cfg.lib_folders.iter().filter(|f| set.contains(*f)).cloned().collect();
+        self.cfg.lib_folders.retain(|f| !single.contains(f));
+        self.cfg.lib_hidden.extend(set.iter().filter(|p| !single.contains(*p)).cloned());
+        self.cfg.lib_hidden.sort();
+        self.cfg.lib_hidden.dedup();
+        self.touch_cfg();
+        self.forget_library(&set);
+        self.notify(if n == 1 {
+            tr("Quitada de Toda la música. El archivo sigue en su carpeta.").to_string()
+        } else {
+            tf!("{} canciones quitadas de Toda la música. Los archivos siguen en su carpeta.", n)
+        });
+    }
+
+    /// Manda canciones a la Papelera, en segundo plano (muchas a la vez tardan).
+    fn trash_songs(&mut self, paths: Vec<PathBuf>) {
+        let set: HashSet<PathBuf> = paths.iter().cloned().collect();
+        self.skip_songs(&set);
+        let tx = self.bg_tx.clone();
+        let ctx = self.ctx.clone();
+        thread::spawn(move || {
+            let (mut gone, mut failed) = (Vec::new(), Vec::new());
+            for p in paths {
+                match sync::trash::to_trash(&p) {
+                    Ok(()) => gone.push(p),
+                    // Ya no estaba: a efectos de las listas, es lo mismo.
+                    Err(_) if !p.exists() && p.parent().is_some_and(|d| d.is_dir()) => gone.push(p),
+                    Err(e) => failed.push((p, e.to_string())),
+                }
+            }
+            let _ = tx.send(Bg::Trashed { gone, failed });
+            ctx.request_repaint();
+        });
+    }
+
+    /// Ya están en la Papelera: fuera de la biblioteca, de las playlists y de los archivos sueltos.
+    fn songs_trashed(&mut self, gone: Vec<PathBuf>, failed: Vec<(PathBuf, String)>) {
+        let set: HashSet<PathBuf> = gone.into_iter().collect();
+        if !set.is_empty() {
+            self.skip_songs(&set);
+            let before = self.cfg.lib_folders.len() + self.cfg.lib_hidden.len();
+            self.cfg.lib_folders.retain(|f| !set.contains(f));
+            self.cfg.lib_hidden.retain(|f| !set.contains(f));
+            if self.cfg.lib_folders.len() + self.cfg.lib_hidden.len() != before {
+                self.touch_cfg();
+            }
+            self.forget_library(&set);
+            for p in self.playlists.iter_mut() {
+                let n = p.tracks.len();
+                p.tracks.retain(|t| !set.contains(&t.path));
+                p.dirty |= p.tracks.len() != n;
+            }
+            let n = self.loose.tracks.len();
+            self.loose.tracks.retain(|t| !set.contains(&t.path));
+            if self.loose.tracks.len() != n {
+                self.sync_loose_name();
+                if self.loose.tracks.is_empty() {
+                    self.clear_loose();
+                }
+            }
+            self.lists_rev += 1;
+        }
+        self.notify(match (set.len(), failed.first()) {
+            (_, Some((p, e))) => {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                tf!("No se ha podido mandar a la Papelera «{}»: {}", name, e)
+            }
+            (1, None) => tr("1 canción en la Papelera").to_string(),
+            (n, None) => tf!("{} canciones en la Papelera", n),
+        });
+    }
+
+    /// Saca canciones de la lista de la biblioteca (lo que se guarda o se borra es cosa de quien llama).
+    fn forget_library(&mut self, set: &HashSet<PathBuf>) {
+        self.library.tracks.retain(|t| !set.contains(&t.path));
+        self.library.dirty = true;
+        self.lib_rev += 1;
+        self.selection.clear();
+        self.anchor = None;
+        // Un repaso de las carpetas que ya estuviera en marcha las traería de vuelta.
+        if self.lib_scanning {
+            self.lib_rescan_pending = Some(self.lib_rescan_pending.unwrap_or(false));
         }
     }
 
@@ -1693,6 +1870,20 @@ impl App {
             Act::OpenDataFolder => Self::reveal(&self.dir),
             Act::Reveal(p) => Self::reveal(&p),
             Act::RemoveSelected => self.remove_selected(),
+            Act::AskRemove => self.ask_remove(),
+            Act::Hide(paths) => {
+                self.confirm_remove = None;
+                self.hide_songs(paths);
+            }
+            Act::Unhide(path) => {
+                self.cfg.lib_hidden.retain(|h| *h != path);
+                self.touch_cfg();
+                self.rescan_library(false);
+            }
+            Act::Trash(paths) => {
+                self.confirm_remove = None;
+                self.trash_songs(paths);
+            }
             Act::MoveSelected(to) => self.move_selected(to),
             Act::CopyTo { from, ids, to } => self.copy_tracks(from, &ids, to),
             Act::GotoNow => {
@@ -2030,6 +2221,7 @@ impl App {
                     }
                 }
                 Bg::Loaded(data) => self.apply_loaded(*data, false),
+                Bg::Trashed { gone, failed } => self.songs_trashed(gone, failed),
             }
         }
 
@@ -2146,6 +2338,7 @@ impl App {
         }
         if self.rename.is_some()
             || self.confirm_delete.is_some()
+            || self.confirm_remove.is_some()
             || self.show_lib_folders
             || self.sync_win.is_some()
             || ctx.egui_wants_keyboard_input()
@@ -2171,7 +2364,7 @@ impl App {
                 acts.push(Act::Prev);
             }
             if i.consume_key(Modifiers::NONE, Key::Delete) {
-                acts.push(Act::RemoveSelected);
+                acts.push(if self.view == Some(LIB) { Act::AskRemove } else { Act::RemoveSelected });
             }
         });
         let Some(vid) = self.view else {
@@ -3196,8 +3389,15 @@ impl App {
                         self.acts.push(Act::Reveal(path.clone()));
                         ui.close();
                     }
-                    if !is_lib {
-                        ui.separator();
+                    ui.separator();
+                    if is_lib {
+                        // Aquí hay dos maneras de quitarla: se pregunta cuál.
+                        let label = if sel_count > 1 { tf!("Quitar {} canciones…", sel_count) } else { tr("Quitar…").to_string() };
+                        if ui.button(egui::RichText::new(label).color(DANGER)).clicked() {
+                            self.acts.push(Act::AskRemove);
+                            ui.close();
+                        }
+                    } else {
                         let label = if sel_count > 1 {
                             tf!("Quitar {} canciones", sel_count)
                         } else if is_loose {
@@ -3451,9 +3651,50 @@ egui::RichText::new(tr("Para oír un audio suelto sin añadirlo a tu música, á
             }
         }
 
+        // Quitar canciones de la biblioteca: de la lista, o del disco.
+        if let Some(songs) = self.confirm_remove.clone() {
+            let n = songs.len();
+            let resp = egui::Modal::new(Id::unique("confirm_remove")).frame(modal_frame(ctx)).show(ctx, |ui| {
+                ui.set_width(400.0);
+                let title = match songs.first() {
+                    Some((_, t)) if n == 1 => tf!("¿Quitar «{}»?", t),
+                    _ => tf!("¿Quitar {} canciones?", n),
+                };
+                ui.add(egui::Label::new(egui::RichText::new(title).font(font_strong(16.0)).color(TEXT)).truncate());
+                ui.add_space(8.0);
+                let paths = || songs.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+                let one = |a: &'static str, b: &'static str| if n == 1 { tr(a) } else { tr(b) };
+                let help = one(
+                    "El archivo se queda en su carpeta y en tus playlists. Si te arrepientes, la vuelves a poner desde «Carpetas».",
+                    "Los archivos se quedan en su carpeta y en tus playlists. Si te arrepientes, las vuelves a poner desde «Carpetas».",
+                );
+                if option_row(ui, Icon::Close, tr("Quitar de Toda la música"), help, TEXT) {
+                    self.acts.push(Act::Hide(paths()));
+                }
+                ui.add_space(4.0);
+                let help = one(
+                    "Se va de tu disco, y también de tus playlists. Se puede recuperar desde la Papelera.",
+                    "Se van de tu disco, y también de tus playlists. Se pueden recuperar desde la Papelera.",
+                );
+                if option_row(ui, Icon::Trash, tr("Mandar a la Papelera"), help, DANGER) {
+                    self.acts.push(Act::Trash(paths()));
+                }
+                ui.add_space(10.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button(tr("  Cancelar  ")).clicked() {
+                        self.confirm_remove = None;
+                    }
+                });
+            });
+            if resp.should_close() {
+                self.confirm_remove = None;
+            }
+        }
+
         // Carpetas de la biblioteca
         if self.show_lib_folders {
             let folders = self.cfg.lib_folders.clone();
+            let hidden = self.cfg.lib_hidden.clone();
             let scanning = self.lib_scanning;
             let resp = egui::Modal::new(Id::unique("lib_folders")).frame(modal_frame(ctx)).show(ctx, |ui| {
                 ui.set_width(460.0);
@@ -3503,6 +3744,30 @@ egui::RichText::new(tr("Para oír un audio suelto sin añadirlo a tu música, á
                         self.acts.push(Act::LibRemoveFolder(i));
                     }
                     row.on_hover_text(path.as_ref());
+                }
+                // Canciones quitadas de la biblioteca, para poder volver a ponerlas.
+                if !hidden.is_empty() {
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new(tr("Canciones que has quitado")).size(12.5).color(DIM));
+                    ui.add_space(2.0);
+                }
+                for f in &hidden {
+                    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+                    if !ui.is_rect_visible(rect) {
+                        continue;
+                    }
+                    if row.hovered() {
+                        ui.painter().rect_filled(rect, CornerRadius::same(6), HOVER);
+                    }
+                    let name = f.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+                    text_at(ui, pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, &name, font(13.0), FAINT, rect.width() - 10.0 - 140.0);
+                    let br = Rect::from_min_size(pos2(rect.right() - 132.0, rect.center().y - 12.0), vec2(126.0, 24.0));
+                    let label = egui::RichText::new(tr("Volver a poner")).size(12.5).color(DIM);
+                    let b = ui.put(br, egui::Button::new(label).wrap_mode(egui::TextWrapMode::Extend));
+                    if b.clicked() {
+                        self.acts.push(Act::Unhide(f.clone()));
+                    }
+                    row.on_hover_text(f.to_string_lossy());
                 }
                 });
                 ui.add_space(14.0);

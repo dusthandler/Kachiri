@@ -218,6 +218,7 @@ impl App {
         PcSnapshot {
             roots: self.sync_roots(),
             songs,
+            hidden: self.cfg.lib_hidden.clone(),
             ratings: self.ratings.entries().map(|(p, r)| (p.clone(), r.clone())).collect(),
             playlists: self
                 .playlists

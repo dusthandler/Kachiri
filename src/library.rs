@@ -808,6 +808,8 @@ pub struct Config {
     /// Idioma: "es", "en" o vacío (el del sistema).
     pub lang: String,
     pub lib_folders: Vec<PathBuf>,
+    /// Canciones de esas carpetas que has quitado de "Toda la música" (el archivo sigue en su sitio).
+    pub lib_hidden: Vec<PathBuf>,
     pub lib_sort: LibSort,
     pub lib_desc: bool,
     pub lib_tags: Vec<FilterTag>,
@@ -835,6 +837,7 @@ impl Default for Config {
             maximized: false,
             lang: String::new(),
             lib_folders: Vec::new(),
+            lib_hidden: Vec::new(),
             lib_sort: LibSort::Artist,
             lib_desc: false,
             lib_stars: StarFilter::Any,
@@ -873,6 +876,7 @@ impl Config {
                 "maximized" => c.maximized = v == "1",
                 "lang" => c.lang = v.to_string(),
                 "library" if !v.is_empty() => c.lib_folders.push(PathBuf::from(v)),
+                "hidden" if !v.is_empty() => c.lib_hidden.push(PathBuf::from(v)),
                 "lib_sort" => {
                     c.lib_sort = match v {
                         "folder" => LibSort::Folder,
@@ -934,6 +938,9 @@ impl Config {
         s.push_str(&format!("lib_stars={}\n", self.lib_stars.encode()));
         for f in &self.lib_folders {
             s.push_str(&format!("library={}\n", f.to_string_lossy()));
+        }
+        for f in &self.lib_hidden {
+            s.push_str(&format!("hidden={}\n", f.to_string_lossy()));
         }
         for t in &self.lib_tags {
             s.push_str(&format!("lib_tag={}\n", t.encode().replace('\n', " ")));

@@ -20,7 +20,7 @@ Installing
 
 Getting started
 - The first time, Kachiri asks where you keep your music ("Choose music folder"). It scans that
-  folder and its subfolders. It never moves, renames or changes your files.
+  folder and its subfolders. It never moves, renames or changes your files on its own.
 - Playlists are saved automatically as .m3u8 files, readable by any other player.
 
 Where Kachiri keeps its data
@@ -36,6 +36,9 @@ All music
 - Click a column header to sort. "Shuffle" plays what the list shows at random.
 - Drag a folder or a single song onto the window to add it to All music. "Folders" shows where
   everything comes from and lets you remove sources.
+- Right-click a song > "Remove..." (or press Delete) and choose: remove it from All music (the
+  file stays in its folder and in your playlists, and "Folders" lets you put it back) or move it
+  to the trash. It works with several selected songs too.
 
 Stars
 - Hover the star column and click to rate 1 to 5 (click the same star to clear). Keys 0-5 rate
@@ -87,7 +90,7 @@ ALAC and AIFF.
 Shortcuts
   Space            play / pause            Ctrl + Left/Right   previous / next song
   Left/Right       back / forward 5 s      Enter               play the selected song
-  Delete           remove from playlist    Ctrl + A            select all
+  Delete           remove selected songs   Ctrl + A            select all
   F2               rename the playlist     Ctrl + F            search All music
   0 to 5           rate the selected songs
 

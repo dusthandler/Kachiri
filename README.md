@@ -12,7 +12,9 @@ useful)
 *Kachiri* (カチリ) is the Japanese onomatopoeia for the click of a button being pressed.
 
 - **Your library, instantly.** Point Kachiri at your music folders and search, sort, rate and
-  shuffle everything. It never moves, renames or changes your files.
+  shuffle everything. It never moves, renames or changes your files on its own.
+- **Take out what you don't want.** Right-click a song to remove it from the library (the file
+  stays where it is, and you can put it back) or to send it to the trash.
 - **Additive search.** Pin a search and type another: pinned searches add up.
 - **Stars.** Rate songs from 1 to 5 and filter by rating. Ratings follow a song when you rename
   or move it.

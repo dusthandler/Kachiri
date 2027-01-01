@@ -1,6 +1,6 @@
 [package]
 name = "kachiri"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 description = "A light, fast music player for your own files"
 license = "MIT"

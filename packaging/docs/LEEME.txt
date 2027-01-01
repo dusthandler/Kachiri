@@ -20,7 +20,7 @@ Instalar
 
 Primeros pasos
 - La primera vez te pide la carpeta donde guardas tu música ("Elegir carpeta de música").
-  Kachiri la lee con sus subcarpetas. Nunca mueve, renombra ni cambia tus archivos.
+  Kachiri la lee con sus subcarpetas. Nunca mueve, renombra ni cambia tus archivos por su cuenta.
 - Las playlists se guardan solas como archivos .m3u8 (los abre cualquier otro reproductor).
 
 Dónde guarda Kachiri sus datos
@@ -45,6 +45,9 @@ Toda la música
 - Arrastra canciones de aquí a una playlist de la izquierda para copiarlas.
 - Si arrastras a la ventana una carpeta o una canción suelta estando aquí, pasa a formar parte
   de Toda la música (en "Carpetas" se ve de dónde sale todo, y se puede quitar).
+- Clic derecho en una canción > "Quitar..." (o la tecla Supr) y eliges: quitarla de Toda la música
+  (el archivo se queda en su carpeta y en tus playlists, y desde "Carpetas" la vuelves a poner) o
+  mandarla a la Papelera. También con varias seleccionadas.
 
 Estrellas
 - Pasa el ratón por la columna de estrellas de una canción y haz clic para darle de 1 a 5.
@@ -119,7 +122,7 @@ Atajos
   Ctrl + izq/der   canción anterior / siguiente (la lista se coloca en esa canción;
                    cuando cambia sola al acabar la anterior, la lista no se mueve)
   Intro            reproducir la canción seleccionada
-  Supr             quitar las canciones seleccionadas de la playlist
+  Supr             quitar las canciones seleccionadas (en Toda la música te pregunta cómo)
   Ctrl + A         seleccionar todas
   F2               renombrar la playlist
   Ctrl + F         buscar en Toda la música

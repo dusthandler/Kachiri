@@ -92,6 +92,9 @@ pub struct PcSnapshot {
     /// sincroniza, porque parecería que sus canciones se han borrado.
     pub roots: Vec<PathBuf>,
     pub songs: Vec<PcSong>,
+    /// Canciones de esas carpetas quitadas de "Toda la música": su archivo sigue en el PC, así que
+    /// del móvil no se trae otra copia encima.
+    pub hidden: Vec<PathBuf>,
     pub ratings: Vec<(PathBuf, Rated)>,
     pub playlists: Vec<PcPlaylist>,
     pub playlists_dir: PathBuf,
@@ -477,6 +480,7 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
         None => true,
     };
     let same_file = |a: &PcFile, b: &PhoneSong| a.size == b.size;
+    let hidden: HashSet<String> = pc.hidden.iter().map(|p| rel_of(p, &pc.roots)).collect();
 
     let all: Vec<String> = pcs.keys().chain(phone.songs.keys()).cloned().collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     // Estado final de cada canción: en el PC (archivo) y en el móvil.
@@ -490,6 +494,17 @@ pub fn plan(pc: &PcSnapshot, phone: &PhoneState, mode: Mode) -> Plan {
                 p.to_phone.push((a.song.path.clone(), rel.clone(), a.size));
                 p.bytes_freed += b.size;
                 final_rels.push((rel.clone(), a.song.path.clone()));
+                continue;
+            }
+        }
+        // Quitada aquí a propósito: el móvil la pierde cuando le toca quedar como el PC, pero nunca
+        // vuelve al PC desde el móvil.
+        if let (None, Some(b)) = (a, b) {
+            if hidden.contains(rel) {
+                if mode == Mode::PcToPhone || (mode == Mode::Newest && in_base && !ph_changed(rel, b)) {
+                    p.del_phone.push(rel.clone());
+                    p.bytes_freed += b.size;
+                }
                 continue;
             }
         }
@@ -1097,7 +1112,8 @@ pub mod trash {
     pub fn to_trash(path: &Path) -> io::Result<()> {
         use std::os::windows::ffi::OsStrExt;
         use windows::Win32::UI::Shell::{
-            FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW, SHFileOperationW,
+            FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW,
+            SHFileOperationW,
         };
         let abs = std::path::absolute(path)?;
         // Lista terminada en doble cero.
@@ -1107,7 +1123,8 @@ pub mod trash {
         let mut op = SHFILEOPSTRUCTW {
             wFunc: FO_DELETE,
             pFrom: windows::core::PCWSTR(from.as_ptr()),
-            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
+            // Un USB no tiene Papelera: en ese caso Windows avisa de que se borraría para siempre.
+            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING).0 as u16,
             ..Default::default()
         };
         let r = unsafe { SHFileOperationW(&mut op) };
@@ -1329,6 +1346,7 @@ mod tests {
             PcSnapshot {
                 roots: vec![self.pc_root.clone()],
                 songs,
+                hidden: Vec::new(),
                 ratings: ratings.entries().map(|(p, r)| (p.clone(), r.clone())).collect(),
                 playlists,
                 playlists_dir: self.data.join("playlists"),
@@ -1446,6 +1464,38 @@ mod tests {
         // Y luego no queda nada pendiente.
         let (again, _) = w.sync(Mode::Newest);
         assert!(again.is_empty(), "{again:?}");
+    }
+
+    #[test]
+    fn hidden_songs_leave_the_phone_but_never_come_back_over_the_original() {
+        let w = World::new("hidden");
+        put(&w.pc_root.join("A/01 uno.mp3"), "uno");
+        put(&w.pc_root.join("A/02 dos.mp3"), "dos");
+        let (_, out) = w.sync(Mode::PcToPhone);
+        assert!(out.errors.is_empty());
+        let hide = |w: &World| {
+            let mut pc = w.snapshot();
+            let two = w.pc_root.join("A/02 dos.mp3");
+            pc.songs.retain(|s| s.path != two);
+            pc.hidden.push(two);
+            pc
+        };
+        let st = read_phone(&mut FolderDevice { root: w.phone.clone() }).unwrap();
+        // Del móvil al PC no se trae nada encima del archivo que sigue ahí.
+        let p = plan(&hide(&w), &st, Mode::PhoneToPc);
+        assert!(p.to_pc.is_empty() && p.del_phone.is_empty() && p.del_pc.is_empty(), "{p:?}");
+        // En los otros dos modos, el móvil la pierde.
+        for mode in [Mode::PcToPhone, Mode::Newest] {
+            let p = plan(&hide(&w), &st, mode);
+            assert_eq!(p.del_phone, vec!["A/02 dos.mp3".to_string()], "{mode:?}");
+            assert!(p.to_pc.is_empty());
+        }
+        // Si en el móvil ha cambiado, se deja allí, pero tampoco pasa al PC.
+        put(&w.phone_song("A/02 dos.mp3"), "dos, otra versión");
+        let st = read_phone(&mut FolderDevice { root: w.phone.clone() }).unwrap();
+        let p = plan(&hide(&w), &st, Mode::Newest);
+        assert!(p.to_pc.is_empty() && p.del_phone.is_empty(), "{p:?}");
+        assert_eq!(fs::read_to_string(w.pc_root.join("A/02 dos.mp3")).unwrap(), "dos");
     }
 
     #[test]
