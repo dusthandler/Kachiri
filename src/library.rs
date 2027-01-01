@@ -155,6 +155,9 @@ impl Playlist {
 ///   puede volver a generar en `~/.cache/kachiri` y los registros en `~/.local/state/kachiri`.
 /// - **Portable**: si junto al ejecutable hay una carpeta `data`, todo va ahí y no se toca nada
 ///   más del equipo (para llevarlo en un USB o probarlo sin instalar).
+/// - **De la Microsoft Store**: en la carpeta que Windows reserva a cada aplicación de la tienda. Lo que
+///   una de ellas escribe en `%APPDATA%` va a parar a una copia escondida, y «Abrir carpeta de
+///   playlists» abriría la de verdad, sin nada dentro.
 #[derive(Clone)]
 pub struct Dirs {
     config: PathBuf,
@@ -181,10 +184,13 @@ impl Dirs {
 
     #[cfg(windows)]
     fn per_user() -> Self {
-        let d = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(crate::app::NAME);
+        let base = |var: &str| std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        let mut d = base("APPDATA").join(crate::app::NAME);
+        if let Some(family) = store_family() {
+            let own = base("LOCALAPPDATA").join("Packages").join(family).join("LocalState");
+            inherit(&d, &own);
+            d = own;
+        }
         Self { config: d.clone(), data: d.clone(), cache: d.clone(), state: d }
     }
 
@@ -233,6 +239,41 @@ impl Dirs {
     /// Lo que distingue a esta instalación de otra (una portable en un USB, p. ej.).
     pub fn key(&self) -> &Path {
         &self.data
+    }
+}
+
+/// El nombre con el que Windows conoce a Kachiri si viene de la Microsoft Store; si no, `None`.
+#[cfg(windows)]
+fn store_family() -> Option<String> {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    // SAFETY: el búfer y su tamaño son válidos.
+    let r = unsafe { GetCurrentPackageFamilyName(&mut len, Some(windows::core::PWSTR(buf.as_mut_ptr()))) };
+    (r == ERROR_SUCCESS && len > 1).then(|| String::from_utf16_lossy(&buf[..len as usize - 1]))
+}
+
+/// Quien pasa de otra versión de Kachiri a la de la Microsoft Store conserva sus playlists, estrellas y
+/// ajustes: la primera vez se copian. Los de la otra versión se quedan donde están.
+#[cfg(any(windows, test))]
+fn inherit(from: &Path, to: &Path) {
+    fn copy(from: &Path, to: &Path) -> io::Result<()> {
+        fs::create_dir_all(to)?;
+        for e in fs::read_dir(from)?.flatten() {
+            let (a, b) = (e.path(), to.join(e.file_name()));
+            if a.is_dir() {
+                copy(&a, &b)?;
+            } else {
+                fs::copy(&a, &b)?;
+            }
+        }
+        Ok(())
+    }
+    // Los ajustes se guardan siempre: si ya los hay, no es la primera vez.
+    if from.join("settings.cfg").is_file() && !to.join("settings.cfg").exists() && copy(from, to).is_err() {
+        // A medias no: la próxima vez se vuelve a intentar.
+        let _ = fs::remove_file(to.join("settings.cfg"));
     }
 }
 
@@ -1247,6 +1288,12 @@ pub fn read_meta(path: &Path) -> Option<Meta> {
             meta.dur = mp3_estimate(path);
             return Some(meta);
         }
+        // Un .aac suelto, en una versión sin decodificador de AAC: Windows dice cuánto dura.
+        #[cfg(all(windows, not(feature = "aac")))]
+        Err(_) if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("aac")) => {
+            meta.dur = Some(crate::mf::WindowsSource::duration(path)?);
+            return Some(meta);
+        }
         Err(_) => return None,
     };
     if let Some(m) = probed.metadata.get() {
@@ -1313,4 +1360,33 @@ fn mp3_estimate(path: &Path) -> Option<f64> {
         i += 1;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_store_version_inherits_the_data_only_once() {
+        let base = std::env::temp_dir().join(format!("kachiri-herencia-{}", std::process::id()));
+        let (old, new) = (base.join("Roaming/Kachiri"), base.join("LocalState"));
+        fs::create_dir_all(old.join("playlists")).unwrap();
+        // Sin ajustes no hay nada que heredar.
+        inherit(&old, &new);
+        assert!(!new.exists());
+        fs::write(old.join("settings.cfg"), "volume=0.5").unwrap();
+        fs::write(old.join("ratings.tsv"), "5").unwrap();
+        fs::write(old.join("playlists/Favoritas.m3u8"), "#EXTM3U").unwrap();
+        inherit(&old, &new);
+        assert_eq!(fs::read_to_string(new.join("playlists/Favoritas.m3u8")).unwrap(), "#EXTM3U");
+        assert_eq!(fs::read_to_string(new.join("ratings.tsv")).unwrap(), "5");
+        // A partir de ahí, cada una va por su lado.
+        fs::write(new.join("settings.cfg"), "volume=0.9").unwrap();
+        fs::write(old.join("ratings.tsv"), "1").unwrap();
+        inherit(&old, &new);
+        assert_eq!(fs::read_to_string(new.join("settings.cfg")).unwrap(), "volume=0.9");
+        assert_eq!(fs::read_to_string(new.join("ratings.tsv")).unwrap(), "5");
+        assert!(old.join("settings.cfg").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
 }

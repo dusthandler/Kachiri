@@ -9,6 +9,12 @@ repository = "https://github.com/dusthandler/Kachiri"
 homepage = "https://dusthandler.itch.io/kachiri"
 readme = "README.md"
 
+[features]
+default = ["aac"]
+# El decodificador de AAC (.m4a, .aac) que va dentro del programa. La versión de la Microsoft Store se
+# compila sin él (--no-default-features): allí lo decodifica Windows (src/mf.rs).
+aac = ["rodio/symphonia-aac"]
+
 [dependencies]
 # Interfaz: renderizador OpenGL (glow) en vez de wgpu, mucho más ligero.
 eframe = { version = "0.38.0", default-features = false, features = [
@@ -25,7 +31,7 @@ rodio = { version = "0.23.0", default-features = false, features = [
     "flac",
     "vorbis",
     "wav",
-    "mp4",
+    "symphonia-isomp4",
     "symphonia-alac",
     "symphonia-aiff",
 ] }
@@ -51,9 +57,12 @@ windows = { version = "0.62", features = [
     "Win32_Devices_PortableDevices",
     "Win32_Foundation",
     "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
     "Win32_System_Power",
     "Win32_System_Time",
     "Win32_System_Variant",

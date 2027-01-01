@@ -20,6 +20,8 @@ mod cast_ui;
 mod library;
 mod localtime;
 mod media;
+#[cfg(windows)]
+mod mf;
 mod opus;
 mod single;
 mod theme;

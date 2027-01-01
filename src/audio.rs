@@ -637,30 +637,21 @@ impl Engine {
             Ok(f) => f,
             Err(_) => return self.fail(token, "No se encuentra el archivo".into()),
         };
-        // Opus (notas de voz, .opus, muchos .ogg) tiene su propio decodificador: se prueba cuando
-        // el general no puede con el archivo.
-        let decoder = rodio::Decoder::try_from(file).ok();
-        let opus = if decoder.is_none() { crate::opus::OpusSource::open(&path) } else { None };
-        if decoder.is_none() && opus.is_none() {
+        let song = match rodio::Decoder::try_from(file) {
+            Ok(d) => Some(Song::from(d)),
+            Err(_) => Song::other(&path),
+        };
+        let Some(song) = song else {
             return self.fail(token, "Formato no soportado o archivo dañado".into());
-        }
-        self.dur = match (&decoder, &opus) {
-            (Some(d), _) => d.total_duration(),
-            (None, Some(o)) => o.total_duration(),
-            (None, None) => None,
-        }
-        .map(|d| d.as_secs_f64());
+        };
+        self.dur = song.dur;
 
         let player = rodio::Player::connect_new(&self.sink.as_ref().unwrap().mixer);
         player.set_volume(curve(self.volume));
         if !autoplay {
             player.pause();
         }
-        if let Some(d) = decoder {
-            player.append(d);
-        } else if let Some(o) = opus {
-            player.append(o);
-        }
+        (song.append)(&player);
         let tx = self.self_tx.clone();
         player.append(rodio::source::EmptyCallback::new(Box::new(move || {
             let _ = tx.send(Cmd::SourceEnded(token));
@@ -764,6 +755,31 @@ impl Engine {
                 }
             }
         }
+    }
+}
+
+/// Una canción abierta, lista para dársela al reproductor, la decodifique quien la decodifique.
+struct Song {
+    dur: Option<f64>,
+    append: Box<dyn FnOnce(&rodio::Player)>,
+}
+
+impl Song {
+    fn from(source: impl Source + Send + 'static) -> Song {
+        Song { dur: source.total_duration().map(|d| d.as_secs_f64()), append: Box::new(move |p| p.append(source)) }
+    }
+
+    /// Lo que el decodificador general no sabe abrir: Opus (notas de voz, .opus, muchos .ogg), que tiene
+    /// el suyo, y en Windows lo que sepa decodificar el propio sistema (AAC).
+    fn other(path: &std::path::Path) -> Option<Song> {
+        if let Some(opus) = crate::opus::OpusSource::open(path) {
+            return Some(Song::from(opus));
+        }
+        #[cfg(windows)]
+        if let Some(windows) = crate::mf::WindowsSource::open(path) {
+            return Some(Song::from(windows));
+        }
+        None
     }
 }
 
